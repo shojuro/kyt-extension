@@ -64,7 +64,8 @@ Done when: "what did you tell me about X" finds the reply through the question t
 ## Phase 4 — Facts that stay current
 
 - [ ] Merge duplicate entities (same name, different type)
-- [ ] Grow memory cards into dated facts with "replaced by"
+- [ ] Part A: facts written out of the user's own messages (`extract_facts`, `memory_facts`, fact lane in `search_memories`). Code written 2026-11-28; not yet deployed or measured
+- [ ] Part B: dated facts with "replaced by"
 - [ ] Refresh cards when new evidence arrives, not monthly
 
 Done when: questions about current state ("what is my X now") return the latest value.
