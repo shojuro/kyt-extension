@@ -42,6 +42,15 @@ describe('parseFactsReply', () => {
         expect(facts.every((f) => f.length <= MAX_FACT_CHARS)).toBe(true);
     });
 
+    it('drops sentences that only report a question or request', () => {
+        expect(parseFactsReply({ facts: [
+            'The user asks what the cost would be of generating 30,000 dialogues.',
+            'The user is asking which GPUs would be needed and what they would cost.',
+            'The user wants to know how downloading a model works.',
+            'The user currently uses Backblaze B2 together with Cloudflare.',
+        ] })).toEqual(['The user currently uses Backblaze B2 together with Cloudflare.']);
+    });
+
     it('caps the count and accepts an empty list', () => {
         const many = Array.from({ length: 12 }, (_, i) => `The user stated distinct thing number ${i} here.`);
         expect(parseFactsReply({ facts: many })).toHaveLength(MAX_FACTS_PER_TURN);
