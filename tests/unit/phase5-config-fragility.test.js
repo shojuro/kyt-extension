@@ -76,12 +76,12 @@ describe('F2: EDGE_FN registry integrity', () => {
     expect(Object.isFrozen(EDGE_FN)).toBe(true);
   });
 
-  it('contains exactly 11 function names', async () => {
+  it('contains exactly 12 function names', async () => {
     const { EDGE_FN } = await import('../../src/edge-functions.js');
-    expect(Object.keys(EDGE_FN)).toHaveLength(11);
+    expect(Object.keys(EDGE_FN)).toHaveLength(12);
   });
 
-  it('all 11 expected keys are present', async () => {
+  it('all 12 expected keys are present', async () => {
     const { EDGE_FN } = await import('../../src/edge-functions.js');
     const expectedKeys = [
       'SEARCH_MEMORIES',
@@ -95,6 +95,7 @@ describe('F2: EDGE_FN registry integrity', () => {
       'CLAIM_USER_DATA',
       'BUILD_MEMORY_CARDS',
       'BACKFILL_SECTIONS',
+      'EXTRACT_FACTS',
     ];
     expect(Object.keys(EDGE_FN).sort()).toEqual(expectedKeys.sort());
   });

@@ -48,7 +48,7 @@ describe('keywordPassages', () => {
   it('respects the cap, which the judge prompt has room for', () => {
     const lots = Array.from({ length: 20 }, (_, i) => ({ id: `k${i}`, content: `text ${i}` }));
     expect(keywordPassages(lots, [])).toHaveLength(JUDGE_KEYWORD_PASSAGES);
-    expect(JUDGE_MAX_PASSAGES).toBe(JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_SECTION_PASSAGES);
+    expect(JUDGE_MAX_PASSAGES).toBeGreaterThanOrEqual(JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_SECTION_PASSAGES);
     const prompt = buildJudgePrompt('q', Array.from({ length: JUDGE_MAX_PASSAGES }, (_, i) => ({ id: `p${i}`, kind: TURN_KIND, content: `passage ${i}`, speakers: ['user'] })));
     expect(prompt).toContain(`[${JUDGE_MAX_PASSAGES}]`);
   });

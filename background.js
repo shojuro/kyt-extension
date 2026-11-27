@@ -28,6 +28,7 @@ import { callEdgeFunction } from './src/api-client.js';
 import { backfillAuthReady } from './src/backfill-guard.js';
 import { buildMemoryCards } from './src/memory-cards-runner.js';
 import { backfillSections } from './src/sections-runner.js';
+import { extractFacts } from './src/facts-runner.js';
 import { HistoryImporter } from './src/history-import/index.js';
 import { refreshSession, refreshSessionWithLock, proactiveRefreshCheck, isAuthenticated, AUTH_SESSION_KEY, AUTH_EXPIRED_KEY } from './src/auth/auth-service.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './src/supabase-config.js';
@@ -1062,6 +1063,9 @@ chrome.alarms.create('syncTier', { delayInMinutes: 1, periodInMinutes: 5 });
 chrome.alarms.get('backfillSections').then((existing) => {
   if (!existing) chrome.alarms.create('backfillSections', { delayInMinutes: 5, periodInMinutes: 10 });
 }).catch(() => {});
+chrome.alarms.get('extractFacts').then((existing) => {
+  if (!existing) chrome.alarms.create('extractFacts', { delayInMinutes: 7, periodInMinutes: 10 });
+}).catch(() => {});
 chrome.alarms.get('buildMemoryCards').then((existing) => {
   if (!existing) chrome.alarms.create('buildMemoryCards', { delayInMinutes: 30, periodInMinutes: 1440 });
 }).catch(() => {});
@@ -1259,6 +1263,22 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
         }
       }
       break;
+
+    case 'extractFacts': {
+      // Every 10 minutes: read newly saved messages of the user's for facts.
+      // One small call per firing (each message is a paid model call); the
+      // backlog is run by hand with KYT_DEBUG.extractFacts().
+      try {
+        const { kyt_backfill_paused: factsPaused } = await chrome.storage.local.get('kyt_backfill_paused');
+        if (factsPaused) break;
+        if ((await getRoutingMode()) !== 'edge') break; // signed out: nothing to do
+        const factTotals = await extractFacts(callEdgeFunction, { limit: 10 }, { maxRuns: 1, log: () => {} });
+        if (factTotals.processed > 0) console.log('🧾 Facts (timer):', JSON.stringify(factTotals));
+      } catch (factErr) {
+        console.warn('⚠️ Facts (timer) failed:', factErr.message);
+      }
+      break;
+    }
 
     case 'backfillSections': {
       // Every 10 minutes: split newly saved long turns into sections (and chip
@@ -1615,6 +1635,11 @@ globalThis.KYT_DEBUG = {
   backfillSections: (options = {}) => backfillSections(callEdgeFunction, options, { maxRuns: options.maxRuns })
     .then(result => { console.log('✂️ Sections result:', result); return result; })
     .catch(err => { console.error('❌ Sections failed:', err.message); return { success: false, error: err.message }; }),
+  // Facts from the user's own messages: KYT_DEBUG.extractFacts({ maxRuns: 3 }) tries a
+  // few batches (60 messages each at most); without maxRuns the loop runs to the end.
+  extractFacts: (options = {}) => extractFacts(callEdgeFunction, options, { maxRuns: options.maxRuns })
+    .then(result => { console.log('🧾 Facts result:', result); return result; })
+    .catch(err => { console.error('❌ Facts failed:', err.message); return { success: false, error: err.message }; }),
   // Memory cards: KYT_DEBUG.buildCards({ pins: [{ name, aliases, note }], force, dryRun })
   buildCards: (options = {}) => buildMemoryCards(callEdgeFunction, options)
     .then(result => { console.log('🗂️ Memory cards result:', result); return result; })
@@ -1856,6 +1881,7 @@ console.log('   - KYT_DEBUG.resetEmbeddingCircuit() - Reset embedding circuit br
 console.log('   - KYT_DEBUG.backfillEmbeddings() - Backfill null embeddings in messages table');
 console.log('   - KYT_DEBUG.backfillChatTurnEmbeddings(platform?) - Backfill null embeddings in chat_turns (e.g. "gemini")');
 console.log('   - KYT_DEBUG.backfillSections() - Split long turns into searchable sections (embeddings only)');
+console.log('   - KYT_DEBUG.extractFacts({limit, maxRuns}) - Read my own messages for facts (one model call per message)');
 console.log('   - KYT_DEBUG.buildCards({pins, force, dryRun}) - Write memory cards (what my projects, people and tools are)');
 console.log('   - KYT_DEBUG.backfillEntities() - Re-extract entities with CONCEPT/ANALOGY/THEME support');
 console.log('   - KYT_DEBUG.backfillContextual() - Generate context summaries + re-embed');

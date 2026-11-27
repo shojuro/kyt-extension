@@ -15,4 +15,5 @@ export const EDGE_FN = Object.freeze({
   CLAIM_USER_DATA:       'claim_user_data',
   BUILD_MEMORY_CARDS:    'build_memory_cards',
   BACKFILL_SECTIONS:     'backfill_sections',
+  EXTRACT_FACTS:         'extract_facts',
 });

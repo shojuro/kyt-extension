@@ -21,6 +21,7 @@ import { cleanResults } from "../_shared/result-cleanup.ts";
 import { isEchoOfQuery } from "../_shared/injected-context.ts";
 import { isRecallAttempt } from "../_shared/recall-attempts.ts";
 import { KEYWORD_LANE, KEYWORD_TURN_CANDIDATES, keywordPassages, keywordTerms } from "../_shared/keyword-lane.ts";
+import { FACT_CANDIDATES, FACT_CANDIDATE_SIMILARITY, FACT_LANE, factPassages, factTurnCandidates, type FactHit } from "../_shared/memory-facts.ts";
 import { AnthropicClient } from "../_shared/anthropic-client.ts";
 import {
     applyJudgement,
@@ -120,10 +121,33 @@ async function withJudge(
             }
         }
 
+        // Fact lane: the user's own messages found through a fact written out
+        // of them (see _shared/memory-facts.ts). The judge sees the message.
+        let factTurns: TurnCandidate[] = [];
+        if (judgeTurns && anthropicKey && Array.isArray(queryEmbedding) && queryEmbedding.length > 0) {
+            const { data, error } = await admin.rpc("match_memory_facts", {
+                p_user_id: userId,
+                query_embedding: queryEmbedding,
+                match_threshold: FACT_CANDIDATE_SIMILARITY,
+                match_count: FACT_CANDIDATES,
+                p_project_id: projectId || null,
+            });
+            if (error) {
+                Logger.warn("Fact search failed (search continues)", { requestId, error: error.message });
+            } else {
+                const cleaned = cleanResults(factTurnCandidates((data ?? []) as FactHit[]) as any[], query) as TurnCandidate[];
+                factTurns = cleaned.filter((c) => !isRecallAttempt(c, query));
+                recallAttemptsDropped += cleaned.length - factTurns.length;
+            }
+        }
+
         const meaningPassages = judge && anthropicKey ? turnPassages(usableTurns) : [];
         const wordPassages = judge && anthropicKey ? keywordPassages(keywordTurns, meaningPassages.map((p) => p.id)) : [];
+        const statedPassages = judge && anthropicKey
+            ? factPassages(factTurns, [...meaningPassages, ...wordPassages].map((p) => p.id))
+            : [];
         const passages = judge && anthropicKey
-            ? [...meaningPassages, ...wordPassages, ...sectionCandidates.slice(0, JUDGE_SECTION_PASSAGES)]
+            ? [...meaningPassages, ...wordPassages, ...statedPassages, ...sectionCandidates.slice(0, JUDGE_SECTION_PASSAGES)]
             : [];
 
         let sectionHits = sectionCandidates;
@@ -147,13 +171,13 @@ async function withJudge(
                 sectionHits = kept.filter((p) => (p.kind as string) !== TURN_KIND);
                 // Structured decisions (technical questions) are exact facts added
                 // by the turn search, not judged passages: keep them.
-                if (judgeTurns) turns = [...turnResults.filter((r) => r?.platform === "decision_entity"), ...judgedTurnResults(kept, [...usableTurns, ...keywordTurns])];
+                if (judgeTurns) turns = [...turnResults.filter((r) => r?.platform === "decision_entity"), ...judgedTurnResults(kept, [...usableTurns, ...keywordTurns, ...factTurns])];
                 rule = JUDGE_RULE;
                 scoredBy = "judge";
                 Logger.info("Judge", {
                     requestId,
                     ms: rerankMs,
-                    shown: passages.map((p, i) => `${i + 1}:${(p as any).lane === KEYWORD_LANE ? "word" : p.kind}:${Number(p.similarity).toFixed(2)}:${String(p.heading ?? "").slice(0, 40)}`),
+                    shown: passages.map((p, i) => `${i + 1}:${(p as any).lane === KEYWORD_LANE ? "word" : (p as any).lane === FACT_LANE ? "fact" : p.kind}:${Number(p.similarity).toFixed(2)}:${String(p.heading ?? "").slice(0, 40)}`),
                     shownIds: passages.map((p) => String(p.turn_id ?? p.id).slice(0, 8)),
                     keywordTerms: terms,
                     relevant: judgement.relevant.map((i) => i + 1),
@@ -192,6 +216,8 @@ async function withJudge(
             recallAttemptsDropped,
             keywordFound: keywordTurns.length,
             keywordShown: wordPassages.length,
+            factFound: factTurns.length,
+            factShown: statedPassages.length,
             turnsReturned: turns.length,
             returned: selected.length,
             outlines: outlines.length,

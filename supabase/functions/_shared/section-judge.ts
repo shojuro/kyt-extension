@@ -16,7 +16,9 @@ export const JUDGE_TURN_PASSAGES = 10;
 export const JUDGE_SECTION_PASSAGES = 8;
 /** Whole messages found by the question's words, shown after the ones found by meaning. */
 export const JUDGE_KEYWORD_PASSAGES = 6;
-export const JUDGE_MAX_PASSAGES = JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_SECTION_PASSAGES;
+/** Whole messages found through a fact written out of them (see memory-facts.ts). */
+export const JUDGE_FACT_PASSAGES = 6;
+export const JUDGE_MAX_PASSAGES = JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_FACT_PASSAGES + JUDGE_SECTION_PASSAGES;
 export const JUDGE_PASSAGE_CHARS = 1200;
 export const JUDGE_QUERY_CHARS = 1500;
 export const JUDGE_TIMEOUT_MS = 8000;
