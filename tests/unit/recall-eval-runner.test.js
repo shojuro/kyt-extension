@@ -54,6 +54,16 @@ describe('runRecallSet', () => {
   });
 });
 
+describe('held-back questions', () => {
+  it('are left out unless asked for', async () => {
+    const withHeld = { questions: [...set.questions, { id: 'later', question: 'What did you tell me about possums?', kind: 'reply', split: 'held', expect: { any_turn_ids: [ID_A] } }] };
+    expect((await runRecallSet(withHeld, deps)).scores.map((s) => s.id)).not.toContain('later');
+    const all = await runRecallSet(withHeld, deps, { includeHeld: true });
+    expect(all.scores.map((s) => s.id)).toContain('later');
+    expect(all.scores).toHaveLength(6);
+  });
+});
+
 describe('configFor', () => {
   it('carries the threshold, platform and technical flag', () => {
     expect(configFor({ confidenceThreshold: 0.45, reason: 'personal_question' }, 'claude')).toEqual({ platform: 'claude', confidenceThreshold: 0.45 });

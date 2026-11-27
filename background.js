@@ -1516,6 +1516,7 @@ globalThis.KYT_DEBUG = {
   // Recall test set: runs the private question set (validation/user_data/, in this
   // unpacked folder) through the real pipeline with the signed-in session.
   // Usage: await KYT_DEBUG.runRecallSet({ label: 'baseline' })  then copy the RECALL_RESULT line
+  // Held-back questions run only with { includeHeld: true }.
   runRecallSet: async (options = {}) => {
     const file = options.file || 'validation/user_data/recall-set-v2.json';
     const set = await (await fetch(chrome.runtime.getURL(file))).json();

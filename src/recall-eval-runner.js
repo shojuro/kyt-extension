@@ -26,9 +26,12 @@ export function configFor(classification, platform) {
 export async function runRecallSet(set, deps, options = {}) {
   const problems = validateSet(set);
   if (problems.length > 0) return { ok: false, problems };
-  const { limit = set.questions.length, platform = 'claude', previous = null, onProgress = () => {} } = options;
+  const { limit = set.questions.length, platform = 'claude', previous = null, onProgress = () => {}, includeHeld = false } = options;
+  // Questions marked split: "held" are kept unseen while a change is built and
+  // run once at the end, so a change is not tuned to the questions that score it.
+  const questions = set.questions.filter((q) => includeHeld || q.split !== 'held');
   const scores = [];
-  for (const q of set.questions.slice(0, limit)) {
+  for (const q of questions.slice(0, limit)) {
     const started = Date.now();
     let row;
     try {
