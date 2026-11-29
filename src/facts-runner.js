@@ -5,12 +5,14 @@
  * The function handles a batch of messages per call and reports how many are
  * left. This loop repeats the call and stops as soon as a call makes no
  * progress or reports that it had to stop, so a provider outage cannot turn
- * into an endless loop. Only one loop runs at a time (the timer and a manual
+ * into an endless loop. A manual run may ask for a few retries of a provider
+ * outage (outageRetries): the embedding host times out on about one batch in
+ * five (2026-11-28), and without retries a long run ends at the first one. Only one loop runs at a time (the timer and a manual
  * run would otherwise read the same messages twice, and each read is a paid model call).
  *
  * @param {(name: string, body: object, opts: object) => Promise<object>} call  callEdgeFunction
  * @param {{limit?: number}} [options]
- * @param {{maxRuns?: number, log?: Function}} [control]
+ * @param {{maxRuns?: number, log?: Function, outageRetries?: number, pauseMs?: number, sleep?: Function}} [control]
  * @returns {Promise<object>} totals across runs
  */
 let inFlight = null;
@@ -25,7 +27,10 @@ export function extractFacts(call, options = {}, control = {}) {
 }
 
 async function runBackfill(call, options, control) {
-  const { maxRuns = 300, log = console.log } = control;
+  const { log = console.log, outageRetries = 0, pauseMs = 30000 } = control;
+  const maxRuns = control.maxRuns ?? 300;
+  const sleep = control.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  let outages = 0;
   const body = {};
   if (typeof options.limit === 'number') body.limit = options.limit;
 
@@ -52,10 +57,17 @@ async function runBackfill(call, options, control) {
     log(`🧾 Facts: run ${totals.runs}: ${result.processed} messages, ${result.facts_written} facts, ${result.failed} failed, ${totals.remaining ?? '?'} messages left`);
     if (totals.remaining === 0) break;
     // "time_budget" just means the call ran out of time; anything else is a real stop.
+    if (result.stopped === 'provider_unavailable' && outages < outageRetries && run < maxRuns - 1) {
+      outages++;
+      log(`🧾 Facts: a provider did not answer; trying again in ${Math.round(pauseMs / 1000)} s (${outages} of ${outageRetries} in a row)`);
+      await sleep(pauseMs);
+      continue;
+    }
     if (result.stopped && result.stopped !== 'time_budget') {
       totals.stopped = result.stopped;
       break;
     }
+    outages = 0;
     if ((Number(result.processed) || 0) === 0) {
       totals.stopped = 'no_progress';
       break;

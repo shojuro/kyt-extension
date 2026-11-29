@@ -1637,7 +1637,7 @@ globalThis.KYT_DEBUG = {
     .catch(err => { console.error('❌ Sections failed:', err.message); return { success: false, error: err.message }; }),
   // Facts from the user's own messages: KYT_DEBUG.extractFacts({ maxRuns: 3 }) tries a
   // few batches (60 messages each at most); without maxRuns the loop runs to the end.
-  extractFacts: (options = {}) => extractFacts(callEdgeFunction, options, { maxRuns: options.maxRuns })
+  extractFacts: (options = {}) => extractFacts(callEdgeFunction, options, { maxRuns: options.maxRuns, outageRetries: 5 })
     .then(result => { console.log('🧾 Facts result:', result); return result; })
     .catch(err => { console.error('❌ Facts failed:', err.message); return { success: false, error: err.message }; }),
   // Memory cards: KYT_DEBUG.buildCards({ pins: [{ name, aliases, note }], force, dryRun })

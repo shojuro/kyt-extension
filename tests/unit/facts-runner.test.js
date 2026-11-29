@@ -39,6 +39,19 @@ describe('extractFacts', () => {
     expect(totals.stopped).toBe('provider_unavailable');
   });
 
+  it('retries a provider outage when asked, and gives up after that many in a row', async () => {
+    const down = run({ processed: 2, remaining: 900, stopped: 'provider_unavailable' });
+    const waits = [];
+    const control = { ...quiet, outageRetries: 2, pauseMs: 5, sleep: async (ms) => { waits.push(ms); } };
+    const a = fakeCall([down, run({ processed: 20, remaining: 0 })]);
+    expect(await extractFacts(a.call, {}, control)).toMatchObject({ runs: 2, processed: 22, remaining: 0, stopped: null });
+    expect(waits).toEqual([5]);
+    const b = fakeCall([down]);
+    const totals = await extractFacts(b.call, {}, control);
+    expect(b.calls).toHaveLength(3);
+    expect(totals.stopped).toBe('provider_unavailable');
+  });
+
   it('stops when a call makes no progress', async () => {
     const { call, calls } = fakeCall([run({ processed: 0, failed: 3, remaining: 12 })]);
     const totals = await extractFacts(call, {}, quiet);
