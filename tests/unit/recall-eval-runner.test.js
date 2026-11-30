@@ -62,6 +62,13 @@ describe('held-back questions', () => {
     expect(all.scores.map((s) => s.id)).toContain('later');
     expect(all.scores).toHaveLength(6);
   });
+
+  it('runs just the named questions with `only`, held-back or not', async () => {
+    const withHeld = { questions: [...set.questions, { id: 'later', question: 'What did you tell me about possums?', kind: 'reply', split: 'held', expect: { any_turn_ids: [ID_A] } }] };
+    const first = set.questions[0].id;
+    const out = await runRecallSet(withHeld, deps, { only: [first, 'later'] });
+    expect(out.scores.map((s) => s.id)).toEqual([first, 'later']);
+  });
 });
 
 describe('configFor', () => {
