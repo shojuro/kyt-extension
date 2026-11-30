@@ -83,10 +83,40 @@ describe('parseEmbeddingResponse', () => {
 describe('embedWithFallback', () => {
     const ok = (first) => ({ data: [{ index: 0, embedding: fullVector(first) }] });
 
-    it('lists DeepInfra first and Scaleway second, same model family', () => {
-        expect(EMBEDDING_PROVIDERS.map((p) => p.name)).toEqual(['deepinfra', 'scaleway']);
-        expect(EMBEDDING_PROVIDERS[1].url).toBe('https://router.huggingface.co/scaleway/v1/embeddings');
-        expect(EMBEDDING_PROVIDERS[1].model).toBe('qwen3-embedding-8b');
+    // The router refused the Scaleway route for good in late November 2026;
+    // the tests keep a second provider to prove the fallback still works.
+    const TWO = [
+        EMBEDDING_PROVIDERS[0],
+        { name: 'scaleway', url: 'https://example.invalid/v1/embeddings', model: 'qwen3-embedding-8b' },
+    ];
+
+    it('lists only hosts that serve the model today', () => {
+        expect(EMBEDDING_PROVIDERS.map((p) => p.name)).toEqual(['deepinfra']);
+    });
+
+    it('stays retryable when one provider times out and the other refuses for good', async () => {
+        const { retryWrapper } = await import('../../supabase/functions/_shared/retry-policy.ts');
+        let attempts = 0;
+        const out = await retryWrapper(() => embedWithFallback('hi', async (provider) => {
+            if (provider.name === 'scaleway') throw new Error('HF Embedding API Error: 400 - Direct requests to /scaleway are no longer supported.');
+            attempts++;
+            if (attempts === 1) throw new Error('Signal timed out.');
+            return ok(0.5);
+        }, TWO), { maxRetries: 2, baseDelayMs: 1, timeoutMs: 1000 });
+        expect(attempts).toBe(2);
+        expect(out[0]).toHaveLength(1024);
+    });
+
+    it('retries a lone timeout with the default provider list', async () => {
+        const { retryWrapper } = await import('../../supabase/functions/_shared/retry-policy.ts');
+        let attempts = 0;
+        const out = await retryWrapper(() => embedWithFallback('hi', async () => {
+            attempts++;
+            if (attempts === 1) throw new Error('Signal timed out.');
+            return ok(0.5);
+        }), { maxRetries: 2, baseDelayMs: 1, timeoutMs: 1000 });
+        expect(attempts).toBe(2);
+        expect(out).toHaveLength(1);
     });
 
     it('uses only the first provider when it answers', async () => {
@@ -106,14 +136,14 @@ describe('embedWithFallback', () => {
             calls.push([provider.name, body.model]);
             if (provider.name === 'deepinfra') throw new Error('HF Embedding API Error: 429 - Model busy, retry later');
             return ok(-0.5);
-        });
+        }, TWO);
         expect(calls).toEqual([['deepinfra', 'Qwen/Qwen3-Embedding-8B'], ['scaleway', 'qwen3-embedding-8b']]);
         expect(out[0][0]).toBeLessThan(0);
     });
 
     it('falls back when the first provider returns an unusable body', async () => {
         const out = await embedWithFallback('hi', async (provider) =>
-            provider.name === 'deepinfra' ? { error: 'paused' } : ok(0.5));
+            provider.name === 'deepinfra' ? { error: 'paused' } : ok(0.5), TWO);
         expect(out[0]).toHaveLength(1024);
     });
 
@@ -121,7 +151,7 @@ describe('embedWithFallback', () => {
         const err = await embedWithFallback('hi', async (provider) => {
             if (provider.name === 'deepinfra') throw new Error('HF Embedding API Error: 402 - billing');
             throw new Error('HF Embedding API Error: 503 - paused');
-        }).catch((e) => e);
+        }, TWO).catch((e) => e);
         expect(err.message).toMatch(/402/);
         expect(err.message).toMatch(/503/);
         expect(err.message.indexOf('503')).toBeLessThan(err.message.indexOf('402'));
@@ -133,5 +163,6 @@ describe('embedWithFallback', () => {
             throw new Error('HF Embedding API Error: 402 - billing');
         }).catch((e) => e);
         expect(isNonRetryableError(err.message)).toBe(true);
+        expect(err.retryable).toBe(false);
     });
 });

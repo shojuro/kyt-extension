@@ -14,6 +14,13 @@
  *   paused it (503). Scaleway (now billed through the account's own Scaleway
  *   key in the Hugging Face settings) is the second leg: same model, tried
  *   whenever DeepInfra fails.
+ * - By 2026-11-28 the router refused the Scaleway route for good (400 "Direct
+ *   requests to /scaleway are no longer supported"), and the Hub listed
+ *   DeepInfra as the only host of this model (checked 2026-11-30). Worse, the
+ *   400 was read as "do not retry", so one DeepInfra timeout failed the whole
+ *   request: about one batch in five, and every search for three minutes on
+ *   2026-11-30. Scaleway is removed; a timeout is retried. A second host needs
+ *   a provider outside the router (its own key); the list below takes one.
  */
 
 import { isNonRetryableError } from "./retry-policy.ts";
@@ -34,10 +41,9 @@ export interface EmbeddingProvider {
     model: string;
 }
 
-/** Tried in order. Both serve Qwen3-Embedding-8B, so their vectors are interchangeable. */
+/** Tried in order. Every entry must serve Qwen3-Embedding-8B, so that vectors stay interchangeable. */
 export const EMBEDDING_PROVIDERS: EmbeddingProvider[] = [
     { name: "deepinfra", url: EMBEDDING_URL, model: EMBEDDING_MODEL },
-    { name: "scaleway", url: "https://router.huggingface.co/scaleway/v1/embeddings", model: "qwen3-embedding-8b" },
 ];
 
 /** Give up on one provider after this long and move to the next. */
@@ -91,8 +97,8 @@ export function parseEmbeddingResponse(data: any): number[][] {
  * "... API Error: NNN - ..." on a non-2xx status.
  *
  * When every provider fails the error lists all failures, a retryable one
- * first: the retry policy reads the first status in the message, and one
- * provider's permanent refusal must not stop retries the other could answer.
+ * first, and carries `retryable`: one provider's permanent refusal must not
+ * stop retries another could answer.
  */
 export async function embedWithFallback(
     input: string | string[],
@@ -114,5 +120,9 @@ export async function embedWithFallback(
     }
     const retryable = failures.filter((m) => !isNonRetryableError(m));
     const permanent = failures.filter((m) => isNonRetryableError(m));
-    throw new Error([...retryable, ...permanent].join(" | "));
+    const error = new Error([...retryable, ...permanent].join(" | ")) as Error & { retryable?: boolean };
+    // Said outright, not left to the message: a timeout carries no status, so
+    // the retry policy found the other provider's 400 and gave up (2026-11-30).
+    error.retryable = retryable.length > 0;
+    throw error;
 }

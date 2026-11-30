@@ -45,7 +45,10 @@ export async function retryWrapper<T>(
             return result;
         } catch (e: any) {
             if (attempt === maxRetries) throw e;
-            if (isNonRetryableError(e?.message)) {
+            // An error that states `retryable` itself (several providers tried,
+            // see embedding-provider.ts) is believed over the status in its text.
+            const permanent = typeof e?.retryable === 'boolean' ? !e.retryable : isNonRetryableError(e?.message);
+            if (permanent) {
                 console.error(`Not retrying (request error): ${e.message}`);
                 throw e;
             }
