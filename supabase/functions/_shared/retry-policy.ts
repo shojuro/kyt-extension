@@ -54,7 +54,10 @@ export async function retryWrapper<T>(
             }
 
             // 403 = provider unavailable (sustained outage) → longer backoff
-            const is403 = e.message?.includes('403');
+            // Not for an error that covers several providers: there a 403 is
+            // one provider's refusal (Scaleway key without permission,
+            // 2026-12-01), and waiting 30 s on it held a search for a minute.
+            const is403 = typeof e?.retryable !== 'boolean' && e.message?.includes('403');
             const delay = is403
                 ? 30000 // 30s for provider outages (403)
                 : baseDelayMs * Math.pow(2, attempt); // standard exponential

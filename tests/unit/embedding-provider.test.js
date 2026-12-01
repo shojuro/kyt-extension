@@ -125,6 +125,20 @@ describe('embedWithFallback', () => {
         expect(out[0]).toHaveLength(1024);
     });
 
+    it('does not sit out the long 403 wait when the 403 is one provider among several', async () => {
+        const { retryWrapper } = await import('../../supabase/functions/_shared/retry-policy.ts');
+        let attempts = 0;
+        const started = Date.now();
+        const out = await retryWrapper(() => embedWithFallback('hi', async (provider) => {
+            if (provider.name === 'scaleway') throw new Error('HF Embedding API Error: 403 - insufficient permissions');
+            attempts++;
+            if (attempts === 1) throw new Error('Signal timed out.');
+            return ok(0.5);
+        }, TWO), { maxRetries: 2, baseDelayMs: 1, timeoutMs: 1000 });
+        expect(out).toHaveLength(1);
+        expect(Date.now() - started).toBeLessThan(1000);
+    });
+
     it('retries a lone timeout with the default provider list', async () => {
         const { retryWrapper } = await import('../../supabase/functions/_shared/retry-policy.ts');
         let attempts = 0;
