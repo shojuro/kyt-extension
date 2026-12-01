@@ -39,12 +39,32 @@ export interface EmbeddingProvider {
     url: string;
     /** Model id as this provider expects it. */
     model: string;
+    /** This provider's own key; without one the caller's Hugging Face key is sent. */
+    apiKey?: string;
 }
 
 /** Tried in order. Every entry must serve Qwen3-Embedding-8B, so that vectors stay interchangeable. */
 export const EMBEDDING_PROVIDERS: EmbeddingProvider[] = [
     { name: "deepinfra", url: EMBEDDING_URL, model: EMBEDDING_MODEL },
 ];
+
+/** Scaleway's own API (not through the Hugging Face router): same model, own key and bill. */
+export const SCALEWAY_EMBEDDING_URL = "https://api.scaleway.ai/v1/embeddings";
+export const SCALEWAY_EMBEDDING_MODEL = "qwen3-embedding-8b";
+
+/**
+ * The providers to try, in order. Scaleway is the second leg only when its
+ * key is configured (function secret SCALEWAY_API_KEY), so a missing key
+ * never adds a request that is bound to fail.
+ */
+export function embeddingProviders(scalewayKey?: string | null): EmbeddingProvider[] {
+    const key = typeof scalewayKey === "string" ? scalewayKey.trim() : "";
+    if (!key) return EMBEDDING_PROVIDERS;
+    return [
+        ...EMBEDDING_PROVIDERS,
+        { name: "scaleway", url: SCALEWAY_EMBEDDING_URL, model: SCALEWAY_EMBEDDING_MODEL, apiKey: key },
+    ];
+}
 
 /** Give up on one provider after this long and move to the next. */
 export const PROVIDER_TIMEOUT_MS = 10000;

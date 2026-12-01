@@ -1,7 +1,7 @@
 
 import { retryWrapper, CostMonitor } from "./utils.ts";
 import type { ClientContext } from "./anthropic-client.ts";
-import { embedWithFallback, PROVIDER_TIMEOUT_MS } from "./embedding-provider.ts";
+import { embedWithFallback, embeddingProviders, PROVIDER_TIMEOUT_MS } from "./embedding-provider.ts";
 import type { EmbeddingProvider } from "./embedding-provider.ts";
 import { RERANK_MODEL, RERANK_TIMEOUT_MS, rerankProviders, rerankWithFallback } from "./rerank-provider.ts";
 
@@ -29,7 +29,7 @@ export class HuggingFaceClient {
         const response = await fetch(provider.url, {
             method: "POST",
             headers: {
-                "Authorization": `Bearer ${this.apiKey}`,
+                "Authorization": `Bearer ${provider.apiKey ?? this.apiKey}`,
                 "Content-Type": "application/json"
             },
             body: JSON.stringify(body),
@@ -50,6 +50,7 @@ export class HuggingFaceClient {
             const vectors = await embedWithFallback(
                 text,
                 (provider, body) => this.postEmbedding(provider, body, "HF Embedding"),
+                embeddingProviders(Deno.env.get("SCALEWAY_API_KEY")),
             );
 
             // Log cost (approx $0.0001 per request)
@@ -82,6 +83,7 @@ export class HuggingFaceClient {
             const vectors = await embedWithFallback(
                 texts,
                 (provider, body) => this.postEmbedding(provider, body, "HF Batch Embedding"),
+                embeddingProviders(Deno.env.get("SCALEWAY_API_KEY")),
             );
 
             // Log cost (approx $0.0001 per text in batch)

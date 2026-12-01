@@ -14,6 +14,7 @@ import {
     TARGET_DIMS,
     buildEmbeddingRequest,
     EMBEDDING_PROVIDERS,
+    embeddingProviders,
     embedWithFallback,
     parseEmbeddingResponse,
 } from '../../supabase/functions/_shared/embedding-provider.ts';
@@ -92,6 +93,15 @@ describe('embedWithFallback', () => {
 
     it('lists only hosts that serve the model today', () => {
         expect(EMBEDDING_PROVIDERS.map((p) => p.name)).toEqual(['deepinfra']);
+    });
+
+    it('adds Scaleway with its own key only when a key is configured', () => {
+        expect(embeddingProviders(undefined)).toEqual(EMBEDDING_PROVIDERS);
+        expect(embeddingProviders('   ')).toEqual(EMBEDDING_PROVIDERS);
+        const withKey = embeddingProviders(' secret-value ');
+        expect(withKey.map((p) => p.name)).toEqual(['deepinfra', 'scaleway']);
+        expect(withKey[1]).toEqual({ name: 'scaleway', url: 'https://api.scaleway.ai/v1/embeddings', model: 'qwen3-embedding-8b', apiKey: 'secret-value' });
+        expect(withKey[0].apiKey).toBeUndefined();
     });
 
     it('stays retryable when one provider times out and the other refuses for good', async () => {
