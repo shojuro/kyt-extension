@@ -24,8 +24,10 @@
  * - 2026-12-01: Scaleway's own API (api.scaleway.ai, key in the function
  *   secret SCALEWAY_API_KEY) is the second leg. One sentence embedded on both
  *   hosts: cosine 0.99752 (KYT_DEBUG.compareEmbeddingHosts), so vectors from
- *   either stay comparable. The secret must be the key's secret part; the
- *   access key id ("SCW...") is refused with 403 "insufficient permissions".
+ *   either stay comparable. Before the right value was in the secret,
+ *   Scaleway answered 403 "insufficient permissions"; which mistake it was
+ *   (the key's id in place of its secret part, or the secret saved in another
+ *   Supabase project) was not established.
  */
 
 import { isNonRetryableError } from "./retry-policy.ts";
