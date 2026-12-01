@@ -1,7 +1,7 @@
 
 import { retryWrapper, CostMonitor } from "./utils.ts";
 import type { ClientContext } from "./anthropic-client.ts";
-import { embedWithFallback, embeddingProviders, PROVIDER_TIMEOUT_MS } from "./embedding-provider.ts";
+import { embedWithFallback, embeddingProviders, onlyProvider, PROVIDER_TIMEOUT_MS } from "./embedding-provider.ts";
 import type { EmbeddingProvider } from "./embedding-provider.ts";
 import { RERANK_MODEL, RERANK_TIMEOUT_MS, rerankProviders, rerankWithFallback } from "./rerank-provider.ts";
 
@@ -74,16 +74,18 @@ export class HuggingFaceClient {
      *
      * @param texts - Array of texts to embed (max 50 recommended)
      * @param requestId - Request ID for tracing
+     * @param host - Optional: use only this provider (a check, not for normal use)
      * @returns Array of embedding arrays (1024 dimensions each, Matryoshka-truncated from 4096)
      */
-    async generateEmbeddingsBatch(texts: string[], requestId?: string): Promise<number[][]> {
+    async generateEmbeddingsBatch(texts: string[], requestId?: string, host?: string): Promise<number[][]> {
         if (texts.length === 0) return [];
 
         return retryWrapper(async () => {
             const vectors = await embedWithFallback(
                 texts,
                 (provider, body) => this.postEmbedding(provider, body, "HF Batch Embedding"),
-                embeddingProviders(Deno.env.get("SCALEWAY_API_KEY")),
+                // `host` names one provider, to check it alone (generate_embeddings).
+                onlyProvider(embeddingProviders(Deno.env.get("SCALEWAY_API_KEY")), host),
             );
 
             // Log cost (approx $0.0001 per text in batch)

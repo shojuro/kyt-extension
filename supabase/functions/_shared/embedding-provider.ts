@@ -66,6 +66,17 @@ export function embeddingProviders(scalewayKey?: string | null): EmbeddingProvid
     ];
 }
 
+/**
+ * Only the named provider, for checking that a host answers and that its
+ * vectors match the other's. Throws when that host is not configured.
+ */
+export function onlyProvider(providers: EmbeddingProvider[], name: unknown): EmbeddingProvider[] {
+    if (name == null || name === "") return providers;
+    const chosen = providers.filter((p) => p.name === name);
+    if (chosen.length === 0) throw new Error(`Embedding host "${String(name).slice(0, 40)}" is not configured`);
+    return chosen;
+}
+
 /** Give up on one provider after this long and move to the next. */
 export const PROVIDER_TIMEOUT_MS = 10000;
 

@@ -5,6 +5,8 @@
 //
 // Parameters:
 //   - texts (required): string[] — texts to embed (max 50)
+//   - host (optional): "deepinfra" or "scaleway" — use only that provider, to
+//     check that it answers and that both give the same vectors
 //
 // Returns: { embeddings: number[][] } — one 1024d vector per input text
 //
@@ -34,7 +36,7 @@ serve(async (req) => {
     const requestId = crypto.randomUUID();
 
     try {
-        const { texts, userId } = await req.json();
+        const { texts, userId, host } = await req.json();
 
         if (!texts || !Array.isArray(texts) || texts.length === 0) {
             return new Response(JSON.stringify({ error: "texts array required" }), {
@@ -67,9 +69,9 @@ serve(async (req) => {
         }
 
         const client = new HuggingFaceClient(hfKey, { userId, edgeFunction: 'generate_embeddings' });
-        const embeddings = await client.generateEmbeddingsBatch(texts, requestId);
+        const embeddings = await client.generateEmbeddingsBatch(texts, requestId, typeof host === "string" ? host : undefined);
 
-        Logger.info("Embeddings generated", { requestId, count: embeddings.length });
+        Logger.info("Embeddings generated", { requestId, count: embeddings.length, host: typeof host === "string" ? host : undefined });
 
         return new Response(JSON.stringify({ embeddings }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },

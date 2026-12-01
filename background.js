@@ -1641,6 +1641,29 @@ globalThis.KYT_DEBUG = {
   extractFacts: (options = {}) => extractFacts(callEdgeFunction, options, { maxRuns: options.maxRuns, outageRetries: 5 })
     .then(result => { console.log('🧾 Facts result:', result); return result; })
     .catch(err => { console.error('❌ Facts failed:', err.message); return { success: false, error: err.message }; }),
+  // Do both embedding hosts give the same vector? KYT_DEBUG.compareEmbeddingHosts()
+  // embeds one sentence on each and prints how alike the two vectors are (1 = identical).
+  compareEmbeddingHosts: async (text = 'The user plans to move the backups to a second cloud provider next month.') => {
+    const one = async (host) => {
+      const started = Date.now();
+      const res = await callEdgeFunction('generate_embeddings', { texts: [text], host }, { timeoutMs: 60000 });
+      const v = res?.embeddings?.[0];
+      if (!Array.isArray(v)) throw new Error(`${host}: ${res?.error || 'no vector returned'}`);
+      return { v, ms: Date.now() - started };
+    };
+    const out = { deepinfra: null, scaleway: null, cosine: null };
+    let a = null;
+    let b = null;
+    try { a = await one('deepinfra'); out.deepinfra = { dims: a.v.length, ms: a.ms }; } catch (e) { out.deepinfra = { error: e.message }; }
+    try { b = await one('scaleway'); out.scaleway = { dims: b.v.length, ms: b.ms }; } catch (e) { out.scaleway = { error: e.message }; }
+    if (a && b && a.v.length === b.v.length) {
+      let dot = 0; let na = 0; let nb = 0;
+      for (let k = 0; k < a.v.length; k++) { dot += a.v[k] * b.v[k]; na += a.v[k] * a.v[k]; nb += b.v[k] * b.v[k]; }
+      out.cosine = Number((dot / Math.sqrt(na * nb)).toFixed(5));
+    }
+    console.log('EMBED_HOSTS ' + JSON.stringify(out));
+    return out;
+  },
   // Memory cards: KYT_DEBUG.buildCards({ pins: [{ name, aliases, note }], force, dryRun })
   buildCards: (options = {}) => buildMemoryCards(callEdgeFunction, options)
     .then(result => { console.log('🗂️ Memory cards result:', result); return result; })
