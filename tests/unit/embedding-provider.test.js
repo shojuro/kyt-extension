@@ -16,6 +16,7 @@ import {
     EMBEDDING_PROVIDERS,
     embeddingProviders,
     onlyProvider,
+    scalewayEmbeddingUrl,
     embedWithFallback,
     parseEmbeddingResponse,
 } from '../../supabase/functions/_shared/embedding-provider.ts';
@@ -103,6 +104,15 @@ describe('embedWithFallback', () => {
         expect(withKey.map((p) => p.name)).toEqual(['deepinfra', 'scaleway']);
         expect(withKey[1]).toEqual({ name: 'scaleway', url: 'https://api.scaleway.ai/v1/embeddings', model: 'qwen3-embedding-8b', apiKey: 'secret-value' });
         expect(withKey[0].apiKey).toBeUndefined();
+    });
+
+    it('puts a Scaleway project id in the address, and ignores anything that is not one', () => {
+        const id = '0b1c2d3e-4f50-4617-8899-aabbccddeeff';
+        expect(scalewayEmbeddingUrl(id)).toBe(`https://api.scaleway.ai/${id}/v1/embeddings`);
+        expect(scalewayEmbeddingUrl(` ${id.toUpperCase()} `)).toBe(`https://api.scaleway.ai/${id}/v1/embeddings`);
+        expect(scalewayEmbeddingUrl('evil.example/x')).toBe('https://api.scaleway.ai/v1/embeddings');
+        expect(scalewayEmbeddingUrl(undefined)).toBe('https://api.scaleway.ai/v1/embeddings');
+        expect(embeddingProviders('k', id)[1].url).toBe(`https://api.scaleway.ai/${id}/v1/embeddings`);
     });
 
     it('can be narrowed to one named host, and refuses a host that is not configured', () => {

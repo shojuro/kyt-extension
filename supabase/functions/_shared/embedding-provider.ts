@@ -57,13 +57,26 @@ export const SCALEWAY_EMBEDDING_MODEL = "qwen3-embedding-8b";
  * key is configured (function secret SCALEWAY_API_KEY), so a missing key
  * never adds a request that is bound to fail.
  */
-export function embeddingProviders(scalewayKey?: string | null): EmbeddingProvider[] {
+export function embeddingProviders(scalewayKey?: string | null, scalewayProjectId?: string | null): EmbeddingProvider[] {
     const key = typeof scalewayKey === "string" ? scalewayKey.trim() : "";
     if (!key) return EMBEDDING_PROVIDERS;
     return [
         ...EMBEDDING_PROVIDERS,
-        { name: "scaleway", url: SCALEWAY_EMBEDDING_URL, model: SCALEWAY_EMBEDDING_MODEL, apiKey: key },
+        { name: "scaleway", url: scalewayEmbeddingUrl(scalewayProjectId), model: SCALEWAY_EMBEDDING_MODEL, apiKey: key },
     ];
+}
+
+/**
+ * Scaleway's address. A key whose permission covers one named project is
+ * refused (403 "insufficient permissions", 2026-12-01) on the plain address,
+ * which means the account's default project; such a key needs the project's
+ * id in the path (function secret SCALEWAY_PROJECT_ID). Anything that is not
+ * a project id is ignored, so the secret cannot redirect the request.
+ */
+export function scalewayEmbeddingUrl(projectId?: string | null): string {
+    const id = typeof projectId === "string" ? projectId.trim().toLowerCase() : "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return SCALEWAY_EMBEDDING_URL;
+    return `https://api.scaleway.ai/${id}/v1/embeddings`;
 }
 
 /**

@@ -50,7 +50,7 @@ export class HuggingFaceClient {
             const vectors = await embedWithFallback(
                 text,
                 (provider, body) => this.postEmbedding(provider, body, "HF Embedding"),
-                embeddingProviders(Deno.env.get("SCALEWAY_API_KEY")),
+                embeddingProviders(Deno.env.get("SCALEWAY_API_KEY"), Deno.env.get("SCALEWAY_PROJECT_ID")),
             );
 
             // Log cost (approx $0.0001 per request)
@@ -85,7 +85,7 @@ export class HuggingFaceClient {
                 texts,
                 (provider, body) => this.postEmbedding(provider, body, "HF Batch Embedding"),
                 // `host` names one provider, to check it alone (generate_embeddings).
-                onlyProvider(embeddingProviders(Deno.env.get("SCALEWAY_API_KEY")), host),
+                onlyProvider(embeddingProviders(Deno.env.get("SCALEWAY_API_KEY"), Deno.env.get("SCALEWAY_PROJECT_ID")), host),
             );
 
             // Log cost (approx $0.0001 per text in batch)
