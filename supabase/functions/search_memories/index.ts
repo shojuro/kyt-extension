@@ -22,6 +22,7 @@ import { isEchoOfQuery } from "../_shared/injected-context.ts";
 import { isRecallAttempt } from "../_shared/recall-attempts.ts";
 import { KEYWORD_LANE, KEYWORD_TURN_CANDIDATES, keywordPassages, keywordTerms } from "../_shared/keyword-lane.ts";
 import { FACT_CANDIDATES, FACT_CANDIDATE_SIMILARITY, FACT_LANE, factPassages, factTurnCandidates, type FactHit } from "../_shared/memory-facts.ts";
+import { saidAtByTurn, turnIdOf, withSaidAt } from "../_shared/said-at.ts";
 import { AnthropicClient } from "../_shared/anthropic-client.ts";
 import {
     applyJudgement,
@@ -98,7 +99,7 @@ async function withJudge(
         // Attempts to recall (the user asking what was said, an assistant saying
         // it could not find it) are not memories: see _shared/recall-attempts.ts.
         const cleanedTurns = judgeTurns ? cleanResults(turnCandidates as any[], query) as TurnCandidate[] : [];
-        const usableTurns = cleanedTurns.filter((c) => !isRecallAttempt(c, query));
+        let usableTurns = cleanedTurns.filter((c) => !isRecallAttempt(c, query));
         let recallAttemptsDropped = cleanedTurns.length - usableTurns.length;
 
         // Keyword lane: messages that contain the question's rarer words join
@@ -138,6 +139,32 @@ async function withJudge(
                 const cleaned = cleanResults(factTurnCandidates((data ?? []) as FactHit[]) as any[], query) as TurnCandidate[];
                 factTurns = cleaned.filter((c) => !isRecallAttempt(c, query));
                 recallAttemptsDropped += cleaned.length - factTurns.length;
+            }
+        }
+
+        // Date every candidate by when it was said, not when it was stored:
+        // imported history is stored long after (see _shared/said-at.ts).
+        if (judge && anthropicKey) {
+            const ids = [...new Set(
+                [...usableTurns, ...keywordTurns, ...factTurns, ...sectionCandidates]
+                    .map((item) => turnIdOf(item as any))
+                    .filter((id): id is string => typeof id === "string"),
+            )];
+            if (ids.length > 0) {
+                const { data, error } = await admin
+                    .from("chat_turns")
+                    .select("id, start_timestamp")
+                    .eq("user_id", userId)
+                    .in("id", ids);
+                if (error) {
+                    Logger.warn("Said-at lookup failed (stored dates shown)", { requestId, error: error.message });
+                } else {
+                    const saidAt = saidAtByTurn(data as any[]);
+                    usableTurns = withSaidAt(usableTurns as any[], saidAt) as TurnCandidate[];
+                    keywordTurns = withSaidAt(keywordTurns as any[], saidAt) as TurnCandidate[];
+                    factTurns = withSaidAt(factTurns as any[], saidAt) as TurnCandidate[];
+                    sectionCandidates = withSaidAt(sectionCandidates as any[], saidAt) as SectionHit[];
+                }
             }
         }
 

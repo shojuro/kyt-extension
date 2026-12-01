@@ -34,6 +34,7 @@ import {
   MIN_FACT_TURN_CHARS,
   parseFactsReply,
 } from "../_shared/memory-facts.ts";
+import { saidAtByTurn, withSaidAt } from "../_shared/said-at.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -168,7 +169,18 @@ serve(async (req) => {
       p_version: FACTS_VERSION,
     });
     if (error) throw new Error(`pending query failed: ${error.message}`);
-    const pending = (data ?? []) as PendingTurn[];
+    let pending = (data ?? []) as PendingTurn[];
+    // Facts are dated by when the message was said, not when it was stored
+    // (see _shared/said-at.ts). created_at is replaced before anything reads it.
+    if (pending.length > 0) {
+      const { data: times, error: timesError } = await supabase
+        .from("chat_turns")
+        .select("id, start_timestamp")
+        .eq("user_id", userId)
+        .in("id", pending.map((t) => t.id));
+      if (timesError) throw new Error(`said-at query failed: ${timesError.message}`);
+      pending = withSaidAt(pending, saidAtByTurn(times as any[]));
+    }
 
     let processed = 0;
     let withFacts = 0;
