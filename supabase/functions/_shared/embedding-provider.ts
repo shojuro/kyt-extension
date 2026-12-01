@@ -21,6 +21,11 @@
  *   request: about one batch in five, and every search for three minutes on
  *   2026-11-30. Scaleway is removed; a timeout is retried. A second host needs
  *   a provider outside the router (its own key); the list below takes one.
+ * - 2026-12-01: Scaleway's own API (api.scaleway.ai, key in the function
+ *   secret SCALEWAY_API_KEY) is the second leg. One sentence embedded on both
+ *   hosts: cosine 0.99752 (KYT_DEBUG.compareEmbeddingHosts), so vectors from
+ *   either stay comparable. The secret must be the key's secret part; the
+ *   access key id ("SCW...") is refused with 403 "insufficient permissions".
  */
 
 import { isNonRetryableError } from "./retry-policy.ts";
