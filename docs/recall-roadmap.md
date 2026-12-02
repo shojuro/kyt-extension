@@ -31,6 +31,7 @@ set from one or two searches are placeholders until the set confirms them.
 - [ ] Founder reviews the questions; expected answers widened where a sibling turn also answers
 - [x] Baseline run recorded in the results table below (2026-11-15: 24 of 52)
 - [ ] Add questions whenever a real failure is found (each bug becomes a question)
+- [ ] Same question, same query vector. Found 2026-12-02 (server logs, three full runs): the embedding service returns a slightly different vector for the same question text from one call to the next, so the top similarities shift by about 0.003 to 0.01 and one or two of the roughly 24 passages shown to the judge change, in every lane (62 of 86 questions shifted across the three runs; 37 of 86 had a different shown list between two runs minutes apart). The fallback host explains only a few (5 fallbacks in that window). The earlier check that found identical vectors made its 8 calls in one burst. Proposed: keep the query vector per question text for a period, so a run can be repeated and a score change means a code change. Needs the founder's go (a new table and a deploy)
 
 Done when: a baseline exists and the founder accepts the set as representative.
 
@@ -92,6 +93,7 @@ Done when: questions about current state ("what is my X now") return the latest 
 - [ ] Gemini re-import fails (`GEMINI_RPC_EMPTY_RESPONSE`)
 - [ ] Voice chats: confirm whether memory can be injected
 - [ ] Mixed-speaker and mislabelled turns from older page capture
+- [ ] Synthetic and test content still searchable (found 2026-12-02): 57 scripted sample messages on the `cli` platform, and about 40 short test conversations on Claude and Gemini. Review file and a hide file for the 57 are with the founder
 
 ## Results
 
