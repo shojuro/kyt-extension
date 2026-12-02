@@ -9,7 +9,8 @@
  * answer, when it returns nothing.
  */
 
-export const KINDS = ['reply', 'own-statement', 'definition', 'whole-list', 'cross-platform', 'none'];
+// time-*: the answer depends on when something was said (the first time, the latest, what replaced what, or a named date).
+export const KINDS = ['reply', 'own-statement', 'definition', 'whole-list', 'cross-platform', 'none', 'time-first', 'time-latest', 'time-changed', 'time-dated'];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
