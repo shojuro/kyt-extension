@@ -1664,6 +1664,35 @@ globalThis.KYT_DEBUG = {
     console.log('EMBED_HOSTS ' + JSON.stringify(out));
     return out;
   },
+  // Does one host give the same vector for the same text every time?
+  // KYT_DEBUG.embeddingStability() embeds one sentence several times on the
+  // main host and prints how alike each vector is to the first (1 = identical).
+  // Why: 2026-12-02, the same recall question was shown two different candidate
+  // lists across runs, with no host change in the log.
+  embeddingStability: async (text = 'What did I say changed after I stopped juicing?', times = 8, host = 'deepinfra') => {
+    const vectors = [];
+    const ms = [];
+    for (let i = 0; i < times; i++) {
+      const started = Date.now();
+      const res = await callEdgeFunction('generate_embeddings', { texts: [text], host }, { timeoutMs: 60000 });
+      const v = res?.embeddings?.[0];
+      if (!Array.isArray(v)) throw new Error(`${host}: ${res?.error || 'no vector returned'}`);
+      vectors.push(v);
+      ms.push(Date.now() - started);
+    }
+    const a = vectors[0];
+    const compare = (b) => {
+      let dot = 0; let na = 0; let nb = 0; let maxDiff = 0;
+      for (let k = 0; k < a.length; k++) {
+        dot += a[k] * b[k]; na += a[k] * a[k]; nb += b[k] * b[k];
+        maxDiff = Math.max(maxDiff, Math.abs(a[k] - b[k]));
+      }
+      return { cosine: Number((dot / Math.sqrt(na * nb)).toFixed(6)), maxDiff: Number(maxDiff.toExponential(2)) };
+    };
+    const out = { host, times, ms, againstFirst: vectors.slice(1).map(compare) };
+    console.log('EMBED_STABILITY ' + JSON.stringify(out));
+    return out;
+  },
   // Memory cards: KYT_DEBUG.buildCards({ pins: [{ name, aliases, note }], force, dryRun })
   buildCards: (options = {}) => buildMemoryCards(callEdgeFunction, options)
     .then(result => { console.log('🗂️ Memory cards result:', result); return result; })
