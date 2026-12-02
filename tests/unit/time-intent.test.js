@@ -39,7 +39,7 @@ const fact = (turn, day, similarity, extra = {}) => ({
 });
 
 describe('selectTimedTurns', () => {
-    const pool = [fact('late', 25, 0.70), fact('early', 3, 0.64), fact('middle', 14, 0.66), fact('off-subject', 1, 0.52)];
+    const pool = [fact('late', 25, 0.70), fact('early', 3, 0.66), fact('middle', 14, 0.66), fact('off-subject', 1, 0.52)];
 
     it('puts the earliest on-subject message first for "first", the newest for "latest"', () => {
         const first = selectTimedTurns(pool, { order: 'first', from: null, to: null });
