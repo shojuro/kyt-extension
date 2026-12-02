@@ -52,6 +52,9 @@ describe('buildJudgePrompt', () => {
         // 2026-12-02: asked when a Perplexity subscription was cancelled, the judge
         // kept messages about no longer paying for ChatGPT in 2 runs of 4.
         expect(JUDGE_SYSTEM_PROMPT).toMatch(/a passage about a different named thing is not relevant/);
+        // Time questions: the dates on the passages decide (2026-12-02: the latest and
+        // the November message were shown and passed over for others).
+        expect(JUDGE_SYSTEM_PROMPT).toMatch(/Each passage shows the date it was said/);
     });
 });
 
