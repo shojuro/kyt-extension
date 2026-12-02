@@ -1641,6 +1641,10 @@ globalThis.KYT_DEBUG = {
   extractFacts: (options = {}) => extractFacts(callEdgeFunction, options, { maxRuns: options.maxRuns, outageRetries: 5 })
     .then(result => { console.log('🧾 Facts result:', result); return result; })
     .catch(err => { console.error('❌ Facts failed:', err.message); return { success: false, error: err.message }; }),
+  // Labels (subject, kind, source) for facts already written: one model call per message.
+  labelFacts: (options = {}) => extractFacts(callEdgeFunction, { ...options, labels: true }, { maxRuns: options.maxRuns, outageRetries: 5 })
+    .then(result => { console.log('🧾 Labels result:', result); return result; })
+    .catch(err => { console.error('❌ Labels failed:', err.message); return { success: false, error: err.message }; }),
   // Do both embedding hosts give the same vector? KYT_DEBUG.compareEmbeddingHosts()
   // embeds one sentence on each and prints how alike the two vectors are (1 = identical).
   compareEmbeddingHosts: async (text = 'The user plans to move the backups to a second cloud provider next month.') => {
@@ -1935,6 +1939,7 @@ console.log('   - KYT_DEBUG.backfillEmbeddings() - Backfill null embeddings in m
 console.log('   - KYT_DEBUG.backfillChatTurnEmbeddings(platform?) - Backfill null embeddings in chat_turns (e.g. "gemini")');
 console.log('   - KYT_DEBUG.backfillSections() - Split long turns into searchable sections (embeddings only)');
 console.log('   - KYT_DEBUG.extractFacts({limit, maxRuns}) - Read my own messages for facts (one model call per message)');
+console.log('   - KYT_DEBUG.labelFacts({limit, maxRuns}) - Label facts already written: subject, kind, source (one model call per message)');
 console.log('   - KYT_DEBUG.buildCards({pins, force, dryRun}) - Write memory cards (what my projects, people and tools are)');
 console.log('   - KYT_DEBUG.backfillEntities() - Re-extract entities with CONCEPT/ANALOGY/THEME support');
 console.log('   - KYT_DEBUG.backfillContextual() - Generate context summaries + re-embed');

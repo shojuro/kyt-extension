@@ -82,3 +82,21 @@ describe('extractFacts', () => {
     expect(calls).toHaveLength(1);
   });
 });
+
+describe('extractFacts in labels mode', () => {
+  it('asks for a labels run and adds up what was labelled', async () => {
+    const { call, calls } = fakeCall([
+      run({ processed: 20, facts_labelled: 55, facts_unknown: 2, remaining: 20, stopped: 'time_budget' }),
+      run({ processed: 20, facts_labelled: 60, remaining: 0 }),
+    ]);
+    const totals = await extractFacts(call, { limit: 20, labels: true }, quiet);
+    expect(calls[0].body).toEqual({ limit: 20, labels: true });
+    expect(totals).toMatchObject({ runs: 2, processed: 40, facts_labelled: 115, facts_unknown: 2, remaining: 0, stopped: null });
+  });
+
+  it('does not ask for labels unless told to', async () => {
+    const { call, calls } = fakeCall([run({ processed: 1, remaining: 0 })]);
+    await extractFacts(call, { labels: 'yes' }, quiet);
+    expect(calls[0].body).toEqual({});
+  });
+});

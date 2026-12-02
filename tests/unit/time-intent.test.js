@@ -74,4 +74,59 @@ describe('selectTimedTurns', () => {
         expect(selectTimedTurns(pool, null)).toEqual([]);
         expect(selectTimedTurns([{ turn_id: 'x', fact: 'The user said x.', said_at: 'not a date' }], { order: 'first', from: null, to: null })).toEqual([]);
     });
+
+    describe('with labelled facts', () => {
+        const any = { order: 'latest', from: null, to: null };
+        const lab = (subjects, source = 'own', kind = 'current') => ({ labels: { subjects, kind, source } });
+        const question = 'What did I last say about paying for Notion?';
+
+        it('leaves out a newer fact that is not about the subject the question names', () => {
+            const labelled = [
+                fact('answer', 5, 0.70, lab(['Notion'])),
+                fact('unnamed', 20, 0.68, lab([])),
+                fact('other-thing', 22, 0.69, lab(['Obsidian'])),
+            ];
+            expect(selectTimedTurns(labelled, any, undefined, { question }).map((t) => t.turn_id)).toEqual(['answer']);
+            // without the question nothing is known about the subject: as before
+            expect(selectTimedTurns(labelled, any).map((t) => t.turn_id)).toEqual(['other-thing', 'unnamed', 'answer']);
+        });
+
+        it('leaves out what someone else said when the user said something themselves', () => {
+            const labelled = [
+                fact('own', 5, 0.70, lab(['Notion'])),
+                fact('transcript', 20, 0.69, lab(['Notion'], 'quoted')),
+            ];
+            expect(selectTimedTurns(labelled, any, undefined, { question }).map((t) => t.turn_id)).toEqual(['own']);
+            const period = { order: null, from: utc(2025, 9, 1), to: utc(2025, 9, 30) };
+            expect(selectTimedTurns(labelled, period, undefined, { question }).map((t) => t.turn_id)).toEqual(['own']);
+        });
+
+        it('keeps unlabelled facts, and a longer form of the name', () => {
+            const mixed = [
+                fact('answer', 5, 0.70, lab(['Notion AI'])),
+                fact('not-labelled-yet', 20, 0.68),
+                fact('unknown-labels', 21, 0.68, { labels: {} }),
+            ];
+            expect(selectTimedTurns(mixed, any, undefined, { question }).map((t) => t.turn_id)).toEqual(['unknown-labels', 'not-labelled-yet', 'answer']);
+        });
+
+        it('falls back to all the facts when a label would leave nothing', () => {
+            const onlyQuoted = [fact('a', 5, 0.70, lab(['Notion'], 'quoted')), fact('b', 9, 0.69, lab(['Notion'], 'quoted'))];
+            expect(selectTimedTurns(onlyQuoted, any, undefined, { question }).map((t) => t.turn_id)).toEqual(['b', 'a']);
+            // the question names nothing any fact is labelled with: the similarity margin decides, as before
+            const unnamed = [fact('a', 5, 0.70, lab(['Obsidian'])), fact('b', 9, 0.69, lab([]))];
+            expect(selectTimedTurns(unnamed, any, undefined, { question: 'What did I last say about pricing?' }).map((t) => t.turn_id)).toEqual(['b', 'a']);
+        });
+
+        it('judges each fact of a message by its own labels', () => {
+            const oneMessage = [
+                fact('M', 20, 0.72, lab(['Obsidian'])),
+                { ...fact('M', 20, 0.66, lab(['Notion'])), id: 'f2', fact: 'The user pays for Notion.' },
+                fact('N', 5, 0.70, lab(['Notion'])),
+            ];
+            const out = selectTimedTurns(oneMessage, any, undefined, { question });
+            expect(out.map((t) => t.turn_id)).toEqual(['M', 'N']);
+            expect(out[0].fact).toBe('The user pays for Notion.');
+        });
+    });
 });

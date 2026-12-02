@@ -23,7 +23,7 @@ import { isRecallAttempt } from "../_shared/recall-attempts.ts";
 import { KEYWORD_LANE, KEYWORD_TURN_CANDIDATES, keywordPassages, keywordTerms } from "../_shared/keyword-lane.ts";
 import { FACT_CANDIDATES, FACT_CANDIDATE_SIMILARITY, FACT_LANE, factPassages, factTurnCandidates, type FactHit } from "../_shared/memory-facts.ts";
 import { saidAtByTurn, turnIdOf, withSaidAt } from "../_shared/said-at.ts";
-import { JUDGE_TIME_PASSAGES, TIME_FACT_POOL, TIME_FACT_SIMILARITY, TIME_LANE, selectTimedTurns, timeIntent, type PoolFact } from "../_shared/time-intent.ts";
+import { JUDGE_TIME_PASSAGES, TIME_FACT_POOL, TIME_FACT_SIMILARITY, TIME_LANE, namedSubjects, selectTimedTurns, timeIntent, type PoolFact } from "../_shared/time-intent.ts";
 import { AnthropicClient } from "../_shared/anthropic-client.ts";
 import {
     applyJudgement,
@@ -147,6 +147,7 @@ async function withJudge(
         // about a named month or year, the messages that time points at, from
         // a wider pool of facts (see _shared/time-intent.ts).
         let timeTurns: TurnCandidate[] = [];
+        let timeSubjects: string[] = [];
         const intent = judgeTurns && anthropicKey ? timeIntent(query) : null;
         if (intent && Array.isArray(queryEmbedding) && queryEmbedding.length > 0) {
             const { data, error } = await admin.rpc("nearest_memory_facts", {
@@ -159,7 +160,8 @@ async function withJudge(
             if (error) {
                 Logger.warn("Time search failed (search continues)", { requestId, error: error.message });
             } else {
-                const picked = selectTimedTurns((data ?? []) as PoolFact[], intent);
+                const picked = selectTimedTurns((data ?? []) as PoolFact[], intent, undefined, { question: query });
+                timeSubjects = intent.order ? namedSubjects(query, (data ?? []) as PoolFact[]) : [];
                 if (picked.length > 0) {
                     const { data: rows, error: rowsError } = await admin
                         .from("chat_turns")
@@ -293,6 +295,7 @@ async function withJudge(
             factShown: statedPassages.length,
             timeIntent: intent ? `${intent.order ?? "period"}${intent.from !== null ? ":" + new Date(intent.from).toISOString().slice(0, 10) : ""}` : null,
             timeShown: timePassages.length,
+            timeSubjects,
             turnsReturned: turns.length,
             returned: selected.length,
             outlines: outlines.length,

@@ -12,6 +12,7 @@
 // nearest_memory_facts function; search_memories shows the judge the messages.
 
 import { JUDGE_TIME_PASSAGES } from "./section-judge.ts";
+import { isOnSubject, readLabels, subjectsNamedIn } from "./fact-labels.ts";
 
 export { JUDGE_TIME_PASSAGES };
 
@@ -93,6 +94,8 @@ export interface PoolFact {
     said_at?: string | null;
     /** Same for copies of one message (a re-import stores the text again, later). */
     content_key?: string | null;
+    /** Subject, kind and source as stored (see fact-labels.ts); absent on facts not labelled yet. */
+    labels?: unknown;
 }
 
 export interface TimedTurn {
@@ -107,6 +110,11 @@ const timeOf = (value: unknown): number => {
     return Number.isFinite(ms) ? ms : NaN;
 };
 
+/** The subjects a question names, out of those the pool's facts are labelled with (for the search log too). */
+export function namedSubjects(question: unknown, pool: PoolFact[] | null | undefined): string[] {
+    return subjectsNamedIn(question, (pool ?? []).map((f) => readLabels(f?.labels)));
+}
+
 /**
  * The messages a time question points at, best first: one per message, a
  * message and its copies counted once and dated by the earliest copy.
@@ -115,12 +123,36 @@ const timeOf = (value: unknown): number => {
  * - "first" / "latest": the facts on the subject (near the best match),
  *   earliest or newest first;
  * - a period alone: the closest by meaning within it.
+ *
+ * With the question given, labelled facts are narrowed first (fact-labels.ts):
+ * what someone else said is left out, and for "first" / "latest" so is a fact
+ * that is not about a subject the question names. A fact without labels is
+ * kept, and a label that would leave nothing is not applied, so labelling can
+ * only narrow what the similarity margin already allowed.
  */
-export function selectTimedTurns(pool: PoolFact[] | null | undefined, intent: TimeIntent | null, max = JUDGE_TIME_PASSAGES): TimedTurn[] {
+export function selectTimedTurns(
+    pool: PoolFact[] | null | undefined,
+    intent: TimeIntent | null,
+    max = JUDGE_TIME_PASSAGES,
+    options: { question?: unknown } = {},
+): TimedTurn[] {
     if (!intent) return [];
-    const usable = (pool ?? []).filter((f) =>
+    let usable = (pool ?? []).filter((f) =>
         f && typeof f.turn_id === "string" && typeof f.fact === "string" && f.fact.trim() && Number.isFinite(timeOf(f.said_at)));
     if (usable.length === 0) return [];
+
+    if (options.question) {
+        const labelled = usable.map((f) => ({ f, labels: readLabels(f.labels) }));
+        const narrow = (keep: (entry: typeof labelled[number]) => boolean) => {
+            const kept = labelled.filter((entry) => usable.includes(entry.f) && keep(entry)).map((entry) => entry.f);
+            if (kept.length > 0) usable = kept;
+        };
+        narrow(({ labels }) => labels?.source !== "quoted");
+        if (intent.order) {
+            const named = namedSubjects(options.question, usable);
+            if (named.length > 0) narrow(({ labels }) => isOnSubject(labels, named));
+        }
+    }
 
     // One entry per message, copies folded into the earliest one.
     const byMessage = new Map<string, TimedTurn & { at: number }>();

@@ -33,8 +33,11 @@ async function runBackfill(call, options, control) {
   let outages = 0;
   const body = {};
   if (typeof options.limit === 'number') body.limit = options.limit;
+  // A labels run labels facts already written instead of reading messages
+  // (see supabase/functions/_shared/fact-labels.ts). Same loop, same stops.
+  if (options.labels === true) body.labels = true;
 
-  const totals = { success: true, runs: 0, processed: 0, with_facts: 0, facts_written: 0, failed: 0, remaining: null, stopped: null };
+  const totals = { success: true, runs: 0, processed: 0, with_facts: 0, facts_written: 0, facts_labelled: 0, facts_unknown: 0, failed: 0, remaining: null, stopped: null };
   for (let run = 0; run < maxRuns; run++) {
     let result;
     try {
@@ -50,11 +53,13 @@ async function runBackfill(call, options, control) {
       break;
     }
     totals.runs++;
-    for (const key of ['processed', 'with_facts', 'facts_written', 'failed']) {
+    for (const key of ['processed', 'with_facts', 'facts_written', 'facts_labelled', 'facts_unknown', 'failed']) {
       totals[key] += Number(result[key]) || 0;
     }
     totals.remaining = result.remaining == null ? null : Number(result.remaining);
-    log(`🧾 Facts: run ${totals.runs}: ${result.processed} messages, ${result.facts_written} facts, ${result.failed} failed, ${totals.remaining ?? '?'} messages left`);
+    log(body.labels
+      ? `🧾 Labels: run ${totals.runs}: ${result.processed} messages, ${result.facts_labelled} facts labelled, ${result.facts_unknown} unknown, ${totals.remaining ?? '?'} messages left`
+      : `🧾 Facts: run ${totals.runs}: ${result.processed} messages, ${result.facts_written} facts, ${result.failed} failed, ${totals.remaining ?? '?'} messages left`);
     if (totals.remaining === 0) break;
     // "time_budget" just means the call ran out of time; anything else is a real stop.
     if (result.stopped === 'provider_unavailable' && outages < outageRetries && run < maxRuns - 1) {
