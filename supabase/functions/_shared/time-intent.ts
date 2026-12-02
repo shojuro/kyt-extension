@@ -29,12 +29,14 @@ export const TIME_FACT_POOL = 100;
 export const TIME_FACT_SIMILARITY = 0.5;
 /**
  * A fact counts as on the subject when it is this close to the best match.
- * 0.1 was the first guess. Recall set, 2026-12-02: for "what did I most
- * recently say about paying for ChatGPT" it let in a newer message about
- * paying for AI in general (0.65 against a best of 0.71), which then came
- * first and was chosen in 5 runs of 5. Tune only by the set.
+ * Recall set, 2026-12-02: 0.05 was tried and put back. It dropped a newer
+ * off-subject message from time-chatgpt-worth-latest (still failing: another
+ * off-subject one took its place) but lost the first statement on
+ * time-price-first in 2 runs of 2. A similarity cutoff cannot tell "on the
+ * subject" apart well enough; see the "single current value" note in
+ * docs/recall-roadmap.md. Tune only by the set.
  */
-export const SUBJECT_MARGIN = 0.05;
+export const SUBJECT_MARGIN = 0.1;
 export const TIME_LANE = "time";
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
