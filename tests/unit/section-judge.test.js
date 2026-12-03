@@ -154,3 +154,11 @@ describe('the judge is told that recall attempts are not answers', () => {
         expect(JUDGE_SYSTEM_PROMPT).toMatch(/Prefer the passage where the thing was originally said/);
     });
 });
+
+describe('judge instructions', () => {
+    it('tell the judge that quoted material is not the user\'s own statement', async () => {
+        const { JUDGE_SYSTEM_PROMPT } = await import('../../supabase/functions/_shared/section-judge.ts');
+        expect(JUDGE_SYSTEM_PROMPT).toMatch(/pastes or quotes someone else's words/);
+        expect(JUDGE_SYSTEM_PROMPT).toMatch(/Put the user's own statements first/);
+    });
+});
