@@ -23,6 +23,23 @@ export function configFor(classification, platform) {
   return config;
 }
 
+/**
+ * One search, repeated once when the pipeline reports a failure of its own
+ * (a timeout or a swallowed error) instead of an answer. Such a reply carries
+ * an empty list, which would otherwise be scored as "search found nothing":
+ * a miss for a question with an answer and a pass for one without. Recall
+ * set, 2026-12-03: four questions hit the 22 s pipeline limit in the browser
+ * while the server had returned the expected message for them.
+ */
+async function searchOnce(deps, question, config) {
+  // diagnostics.searchFailed: a search call threw and was swallowed, so an empty list is not an answer.
+  const failure = (d) => d?.error || (d?.diagnostics?.searchFailed === true && !(d?.items?.length > 0) ? 'search call failed' : null);
+  let data = await deps.getContext(question, config);
+  if (failure(data)) data = await deps.getContext(question, config);
+  if (failure(data)) throw new Error(`search did not finish: ${failure(data)}`);
+  return data;
+}
+
 export async function runRecallSet(set, deps, options = {}) {
   const problems = validateSet(set);
   if (problems.length > 0) return { ok: false, problems };
@@ -43,7 +60,7 @@ export async function runRecallSet(set, deps, options = {}) {
       if (classification.intent === 'SKIP') {
         row = { ...scoreQuestion(q, [], { skipped: true }), intent: classification.reason };
       } else {
-        const data = await deps.getContext(q.question, configFor(classification, platform));
+        const data = await searchOnce(deps, q.question, configFor(classification, platform));
         const items = data?.items ?? [];
         row = {
           ...scoreQuestion(q, items),

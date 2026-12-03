@@ -77,3 +77,35 @@ describe('configFor', () => {
     expect(configFor({ confidenceThreshold: null, reason: 'technical_code', scores: {} }, 'chatgpt')).toEqual({ platform: 'chatgpt', queryType: 'technical' });
   });
 });
+
+describe('a search that does not finish', () => {
+  const one = (id, kind, expect_) => ({ questions: [{ id, question: 'What did you tell me about possums?', kind, expect: expect_ }] });
+  const timeout = { success: false, error: 'Pipeline timeout', items: [], diagnostics: { pipelineTimeout: true } };
+  const base = { classify: () => ({ intent: 'QUERY', reason: 'personal_question' }) };
+
+  it('is tried once more, and the second answer is the one scored', async () => {
+    let calls = 0;
+    const getContext = async () => (++calls === 1 ? timeout : { items: [{ id: ID_A }] });
+    const out = await runRecallSet(one('slow', 'reply', { any_turn_ids: [ID_A] }), { ...base, getContext });
+    expect(calls).toBe(2);
+    expect(out.scores[0]).toMatchObject({ pass: true, rank: 1 });
+    expect(out.scores[0].error).toBeUndefined();
+  });
+
+  it('is reported as an error, never as "found nothing", when it fails twice', async () => {
+    const getContext = async () => timeout;
+    const hit = await runRecallSet(one('slow', 'reply', { any_turn_ids: [ID_A] }), { ...base, getContext });
+    expect(hit.scores[0]).toMatchObject({ pass: false, error: 'search did not finish: Pipeline timeout' });
+    const none = await runRecallSet(one('nothing', 'none', { none: true }), { ...base, getContext });
+    expect(none.scores[0]).toMatchObject({ pass: false, error: 'search did not finish: Pipeline timeout' });
+  });
+
+  it('covers a swallowed search failure with an empty list, but not an honest empty answer', async () => {
+    const swallowed = async () => ({ success: true, items: [], diagnostics: { searchFailed: true } });
+    const failed = await runRecallSet(one('nothing', 'none', { none: true }), { ...base, getContext: swallowed });
+    expect(failed.scores[0]).toMatchObject({ pass: false, error: 'search did not finish: search call failed' });
+    const empty = async () => ({ success: true, items: [], diagnostics: { searchFailed: false } });
+    const ok = await runRecallSet(one('nothing', 'none', { none: true }), { ...base, getContext: empty });
+    expect(ok.scores[0]).toMatchObject({ pass: true });
+  });
+});
