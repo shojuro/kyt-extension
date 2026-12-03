@@ -136,19 +136,40 @@ export function readLabels(value: unknown): FactLabels | null {
 
 const hasWords = (haystack: string, needle: string): boolean => ` ${haystack} `.includes(` ${needle} `);
 
+/** Whether the question writes these words as a name: with a capital letter or a digit somewhere other than the first letter of the question. */
+function writtenAsName(question: string, key: string): boolean {
+    const pattern = key.split(" ").map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\p{N}]+");
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "giu");
+    for (const match of question.normalize("NFKD").matchAll(re)) {
+        const text = match.index === 0 ? match[0].slice(1) : match[0];
+        if (/[\p{Lu}\p{N}]/u.test(text)) return true;
+    }
+    return false;
+}
+
 /**
  * The subjects a question names, out of the subjects the given facts carry:
- * a subject counts when its words appear in the question as whole words.
+ * a subject counts when its words appear in the question as whole words and
+ * the question writes them as a name ("ChatGPT", "Pop!_OS", "Claude Max").
  * Names of one or two letters are ignored. Returns comparing keys.
+ *
+ * Why the capital letter: labels sometimes carry a general phrase as a
+ * subject. Recall set, 2026-12-03: "memory extension" was a label on a few
+ * facts, the question about the first price used the phrase, and every fact
+ * about the price was left out. A question typed without capitals names
+ * nothing by this rule, and search then does what it did before labels.
  */
 export function subjectsNamedIn(question: unknown, labelSets: (FactLabels | null | undefined)[]): string[] {
-    const q = subjectKey(question);
+    const raw = typeof question === "string" ? question : "";
+    const q = subjectKey(raw);
     if (!q) return [];
     const named = new Set<string>();
+    const rejected = new Set<string>();
     for (const labels of labelSets ?? []) {
         for (const subject of labels?.subjects ?? []) {
             const key = subjectKey(subject);
-            if (key.length >= 3 && hasWords(q, key)) named.add(key);
+            if (key.length < 3 || named.has(key) || rejected.has(key) || !hasWords(q, key)) continue;
+            (writtenAsName(raw, key) ? named : rejected).add(key);
         }
     }
     return [...named];

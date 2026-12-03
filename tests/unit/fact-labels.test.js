@@ -84,6 +84,15 @@ describe('subjects named in a question', () => {
         expect(subjectsNamedIn('What do I pay for Claude Max now?', pool).sort()).toEqual(['claude', 'claude max']);
     });
 
+    it('counts only what the question writes as a name', () => {
+        const general = [labels(['memory extension']), labels(['Memory Extension']), labels(['Notion']), labels(['What'])];
+        expect(subjectsNamedIn('What price did I first set for the memory extension?', general)).toEqual([]);
+        expect(subjectsNamedIn('what did i last say about notion?', general)).toEqual([]);
+        expect(subjectsNamedIn('Notion: what did I last say about it?', general)).toEqual([]);
+        expect(subjectsNamedIn('NotebookLM or Notion, which did I pick last?', [labels(['NotebookLM']), labels(['Notion'])]).sort()).toEqual(['notebooklm', 'notion']);
+        expect(subjectsNamedIn('What did I first say about n8n?', [labels(['n8n'])])).toEqual(['n8n']);
+    });
+
     it('does not match part of a word, a short name, or a subject the question does not name', () => {
         expect(subjectsNamedIn('What notions did I have about pricing?', pool)).toEqual([]);
         expect(subjectsNamedIn('Where did I go last?', pool)).toEqual([]);
