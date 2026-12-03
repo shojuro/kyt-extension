@@ -28,8 +28,12 @@ export const JUDGE_MAX_TOKENS = 160;
 /**
  * Passages the judge may keep. On identical input at temperature 0 it kept 29
  * of 30 in one run and 10 in the next (2026-12-03, 44 of 90 questions kept a
- * different set); the first pick was the same in 87 of 90. The limit is in
- * the instructions and is applied to the reply as well.
+ * different set); the first pick was the same in 87 of 90. Applied to the
+ * reply only. Stating the limit in the instructions ("List at most 8
+ * passages ... not only because it is on the same subject") was tried the same
+ * day and removed: none-perplexity-cancel, empty in four runs on the same
+ * passages, got 4 and 2 passages back, and the first pick differed between
+ * two runs in 8 of 90 questions instead of 3.
  */
 export const JUDGE_MAX_KEPT = 8;
 /** Whole messages returned at most, after the judge. */
@@ -43,7 +47,6 @@ export const JUDGE_SYSTEM_PROMPT = [
     "Rules:",
     "- A passage is relevant only if its content helps answer the new message. Sharing a topic or words is not enough.",
     "- When the new message refers to something said before (\"the list you gave me\", \"what we decided\", \"that plan\"), the relevant passages are the ones that contain that thing.",
-    `- List at most ${JUDGE_MAX_KEPT} passages: the ones that contain the answer, most useful first. Do not list a passage only because it is on the same subject.`,
     "- A passage that only repeats or rephrases the question, without the answer, is not relevant.",
     "- A passage in which the user asks an assistant what was said before, or an assistant says it could not find or does not remember the earlier conversation, is not relevant, even when it goes on to offer general information. Prefer the passage where the thing was originally said.",
     "- Each passage shows the date it was said. When the new message asks about a time (\"first\", \"earliest\", \"latest\", \"most recently\", or a named month or year), use the dates: among the passages about the thing asked, put the earliest first for \"first\", the newest first for \"latest\", and keep only passages from the named period when one is named.",

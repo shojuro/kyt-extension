@@ -159,9 +159,8 @@ describe('the judge is told that recall attempts are not answers', () => {
 // 2026-12-03: on identical input the judge kept 29 of 30 passages in one run
 // and 10 in the next (same first pick in 87 of 90 questions).
 describe('the judge keeps a limited number of passages', () => {
-    it('is told the limit and that being on the subject is not enough', () => {
-        expect(JUDGE_SYSTEM_PROMPT).toContain(`List at most ${JUDGE_MAX_KEPT} passages`);
-        expect(JUDGE_SYSTEM_PROMPT).toMatch(/Do not list a passage only because it is on the same subject/);
+    it('is not told the limit (2026-12-03: saying it made a no-answer question return passages in 2 runs of 2)', () => {
+        expect(JUDGE_SYSTEM_PROMPT).not.toMatch(/List at most/);
     });
 
     it('keeps only the first ones when the reply lists more', () => {
