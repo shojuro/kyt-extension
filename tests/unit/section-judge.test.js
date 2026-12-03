@@ -8,6 +8,7 @@ import {
     JUDGE_SYSTEM_PROMPT,
     JUDGE_RULE,
     JUDGE_MAX_PASSAGES,
+    JUDGE_MAX_KEPT,
     JUDGE_PASSAGE_CHARS,
     buildJudgePrompt,
     parseJudgeReply,
@@ -152,6 +153,24 @@ describe('the judge is told that recall attempts are not answers', () => {
     it('says so in its instructions', () => {
         expect(JUDGE_SYSTEM_PROMPT).toMatch(/could not find or does not remember the earlier conversation, is not relevant/);
         expect(JUDGE_SYSTEM_PROMPT).toMatch(/Prefer the passage where the thing was originally said/);
+    });
+});
+
+// 2026-12-03: on identical input the judge kept 29 of 30 passages in one run
+// and 10 in the next (same first pick in 87 of 90 questions).
+describe('the judge keeps a limited number of passages', () => {
+    it('is told the limit and that being on the subject is not enough', () => {
+        expect(JUDGE_SYSTEM_PROMPT).toContain(`List at most ${JUDGE_MAX_KEPT} passages`);
+        expect(JUDGE_SYSTEM_PROMPT).toMatch(/Do not list a passage only because it is on the same subject/);
+    });
+
+    it('keeps only the first ones when the reply lists more', () => {
+        const all = Array.from({ length: 30 }, (_, i) => i + 1);
+        const out = parseJudgeReply({ relevant: all, whole: [2, 20] }, 30);
+        expect(out.relevant).toEqual(Array.from({ length: JUDGE_MAX_KEPT }, (_, i) => i));
+        expect(out.whole).toEqual([1]);
+        // Repeats and out-of-range numbers do not use up places.
+        expect(parseJudgeReply({ relevant: [5, 5, 99, ...all] }, 30).relevant).toHaveLength(JUDGE_MAX_KEPT);
     });
 });
 
