@@ -16,6 +16,8 @@ import { HuggingFaceClient, HFRerankResponse } from "./huggingface-client.ts";
 import { AnthropicClient, type ClientContext } from "./anthropic-client.ts";
 import { Logger } from "./utils.ts";
 import { generateHyDEWithFallback, shouldSkipHyDE } from "./hyde-generator.ts";
+import { queryVector, QUERY_VECTOR_TTL_DAYS, type QueryVectorStore } from "./query-vector-cache.ts";
+import { EMBEDDING_MODEL } from "./embedding-provider.ts";
 import { mergeHydeAndRawResults, fallbackToRawResults, reciprocalRankFusion } from "./rrf.ts";
 import { applyQualityPenalties } from "./quality-penalties.ts";
 import { deduplicateByContent, applyServerMMR, applyKeywordBoost as applyPostMMRKeywordBoost } from "./mmr.ts";
@@ -1085,7 +1087,39 @@ export async function getRelevantMemories(
     // ========================================================================
     // STEP 1: Generate raw query embedding (always needed)
     // ========================================================================
-    const rawEmbedding = (await hfClient.generateEmbeddings(query, requestId))[0];
+    // The same question gets the same vector for 30 days (query-vector-cache.ts).
+    const cutoff = new Date(Date.now() - QUERY_VECTOR_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const vectorStore: QueryVectorStore = {
+        get: async (uid, key) => {
+            const { data, error } = await supabase
+                .from("query_vector_cache")
+                .select("embedding")
+                .eq("user_id", uid)
+                .eq("query_key", key)
+                .gte("created_at", cutoff)
+                .maybeSingle();
+            if (error) throw new Error(error.message);
+            return data?.embedding ?? null;
+        },
+        put: async (uid, key, vector) => {
+            const { error } = await supabase
+                .from("query_vector_cache")
+                .upsert({ user_id: uid, query_key: key, embedding: vector, created_at: new Date().toISOString() });
+            if (error) throw new Error(error.message);
+            // Now and then, drop this user's rows that are past their time.
+            if (Math.random() < 0.02) {
+                await supabase.from("query_vector_cache").delete().eq("user_id", uid).lt("created_at", cutoff);
+            }
+        },
+    };
+    const { vector: rawEmbedding, source: queryVectorSource } = await queryVector(
+        vectorStore,
+        userId,
+        query,
+        EMBEDDING_MODEL,
+        async () => (await hfClient.generateEmbeddings(query, requestId))[0],
+    );
+    Logger.info("Query vector", { requestId, source: queryVectorSource });
     if (options._capture) options._capture.queryEmbedding = rawEmbedding;
 
     // ========================================================================
