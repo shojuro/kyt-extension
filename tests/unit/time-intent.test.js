@@ -110,6 +110,15 @@ describe('selectTimedTurns', () => {
             expect(selectTimedTurns(mixed, any, undefined, { question }).map((t) => t.turn_id)).toEqual(['unknown-labels', 'not-labelled-yet', 'answer']);
         });
 
+        it('keeps a fact that names the subject in its own text though its label does not', () => {
+            const missed = [
+                { ...fact('named-in-text', 20, 0.69, lab([])), fact: 'The user stopped paying for Notion.' },
+                fact('answer', 5, 0.70, lab(['Notion'])),
+                fact('unnamed', 22, 0.68, lab([])),
+            ];
+            expect(selectTimedTurns(missed, any, undefined, { question }).map((t) => t.turn_id)).toEqual(['named-in-text', 'answer']);
+        });
+
         it('falls back to all the facts when a label would leave nothing', () => {
             const onlyQuoted = [fact('a', 5, 0.70, lab(['Notion'], 'quoted')), fact('b', 9, 0.69, lab(['Notion'], 'quoted'))];
             expect(selectTimedTurns(onlyQuoted, any, undefined, { question }).map((t) => t.turn_id)).toEqual(['b', 'a']);

@@ -150,7 +150,7 @@ export function selectTimedTurns(
         narrow(({ labels }) => labels?.source !== "quoted");
         if (intent.order) {
             const named = namedSubjects(options.question, usable);
-            if (named.length > 0) narrow(({ labels }) => isOnSubject(labels, named));
+            if (named.length > 0) narrow(({ f, labels }) => isOnSubject(labels, named, f.fact));
         }
     }
 

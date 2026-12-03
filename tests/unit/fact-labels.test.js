@@ -105,6 +105,12 @@ describe('isOnSubject', () => {
         expect(isOnSubject(labels([]), ['claude'])).toBe(false);
     });
 
+    it('keeps a fact whose own text has the name, even when the label left it out', () => {
+        expect(isOnSubject(labels([]), ['claude'], 'The user pays for Claude every month.')).toBe(true);
+        expect(isOnSubject(labels(['Gemini']), ['pop os'], 'The user installed Pop!_OS.')).toBe(true);
+        expect(isOnSubject(labels([]), ['claude'], 'The user pays for it every month.')).toBe(false);
+    });
+
     it('keeps everything when the question names no subject, and keeps unlabelled facts', () => {
         expect(isOnSubject(labels(['Gemini']), [])).toBe(true);
         expect(isOnSubject(null, ['claude'])).toBe(true);
