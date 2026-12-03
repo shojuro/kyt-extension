@@ -3,7 +3,7 @@
  * (supabase/functions/_shared/time-intent.ts).
  */
 import { describe, it, expect } from 'vitest';
-import { timeIntent, selectTimedTurns, SUBJECT_MARGIN, JUDGE_TIME_PASSAGES } from '../../supabase/functions/_shared/time-intent.ts';
+import { timeIntent, selectTimedTurns, addSubjectTurns, SUBJECT_MARGIN, JUDGE_TIME_PASSAGES, JUDGE_SUBJECT_PASSAGES } from '../../supabase/functions/_shared/time-intent.ts';
 
 const utc = (y, m, d) => Date.UTC(y, m - 1, d);
 
@@ -137,5 +137,54 @@ describe('selectTimedTurns', () => {
             expect(out.map((t) => t.turn_id)).toEqual(['M', 'N']);
             expect(out[0].fact).toBe('The user pays for Notion.');
         });
+    });
+});
+
+// Recall set, 2026-12-03: "What did I first say I would use RunPod for?" The
+// first RunPod message was the 536th closest fact, outside the pool of 100,
+// and was the earliest of 13 messages labelled RunPod.
+describe('addSubjectTurns: messages on a named subject, found by label and time', () => {
+    const first = { order: 'first', from: null, to: null };
+    const latest = { order: 'latest', from: null, to: null };
+    const picked = selectTimedTurns([fact('late', 25, 0.70), fact('middle', 14, 0.66)], first);
+    const onSubject = [fact('earliest', 1, 0), fact('second', 2, 0), fact('middle', 14, 0), fact('late', 25, 0), fact('newest', 28, 0)];
+
+    it('adds the earliest ones for "first" and shows everything in time order', () => {
+        const out = addSubjectTurns(picked, onSubject, first, 2);
+        expect(out.map((t) => t.turn_id)).toEqual(['earliest', 'second', 'middle', 'late']);
+        // With room for more, the next one in time is added too.
+        expect(addSubjectTurns(picked, onSubject, first, 3).map((t) => t.turn_id)).toEqual(['earliest', 'second', 'middle', 'late', 'newest']);
+    });
+
+    it('adds the newest ones for "latest", newest first', () => {
+        const out = addSubjectTurns(selectTimedTurns([fact('late', 25, 0.70), fact('middle', 14, 0.66)], latest), onSubject, latest, 1);
+        expect(out.map((t) => t.turn_id)).toEqual(['newest', 'late', 'middle']);
+    });
+
+    it('adds a limited number, and never one already picked', () => {
+        const many = Array.from({ length: 10 }, (_, i) => fact(`m${i}`, i + 1, 0));
+        const out = addSubjectTurns(picked, [...many, fact('late', 25, 0)], first);
+        expect(out).toHaveLength(picked.length + JUDGE_SUBJECT_PASSAGES);
+        expect(out.filter((t) => t.turn_id === 'late')).toHaveLength(1);
+        expect(out.slice(0, JUDGE_SUBJECT_PASSAGES).map((t) => t.turn_id)).toEqual(['m0', 'm1', 'm2']);
+    });
+
+    it('counts a message and its copy once, leaves out quoted material, and keeps to a named period', () => {
+        const facts = [
+            fact('copy', 20, 0, { content_key: 'same' }),
+            fact('original', 2, 0, { content_key: 'same' }),
+            fact('pasted', 1, 0, { labels: { subjects: ['RunPod'], kind: 'lasting', source: 'quoted' } }),
+            fact('own', 5, 0, { labels: { subjects: ['RunPod'], kind: 'current', source: 'own' } }),
+        ];
+        expect(addSubjectTurns([], facts, first).map((t) => t.turn_id)).toEqual(['original', 'own']);
+        const inPeriod = addSubjectTurns([], facts, { order: 'first', from: utc(2025, 9, 4), to: utc(2025, 9, 10) });
+        expect(inPeriod.map((t) => t.turn_id)).toEqual(['own']);
+    });
+
+    it('changes nothing without "first" or "latest", or without facts', () => {
+        expect(addSubjectTurns(picked, onSubject, { order: null, from: utc(2025, 9, 1), to: utc(2025, 10, 1) })).toEqual(picked);
+        expect(addSubjectTurns(picked, [], first)).toEqual(picked);
+        expect(addSubjectTurns(picked, null, first)).toEqual(picked);
+        expect(addSubjectTurns(picked, onSubject, null)).toEqual(picked);
     });
 });

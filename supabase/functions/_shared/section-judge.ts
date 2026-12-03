@@ -20,7 +20,9 @@ export const JUDGE_KEYWORD_PASSAGES = 6;
 export const JUDGE_FACT_PASSAGES = 6;
 /** Whole messages a time question points at: the first, the latest, or those of a named period (see time-intent.ts). */
 export const JUDGE_TIME_PASSAGES = 6;
-export const JUDGE_MAX_PASSAGES = JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_FACT_PASSAGES + JUDGE_TIME_PASSAGES + JUDGE_SECTION_PASSAGES;
+/** Added to those for a "first" or "latest" question that names a subject: the earliest or newest messages labelled with it. */
+export const JUDGE_SUBJECT_PASSAGES = 3;
+export const JUDGE_MAX_PASSAGES = JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_FACT_PASSAGES + JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SECTION_PASSAGES;
 export const JUDGE_PASSAGE_CHARS = 1200;
 export const JUDGE_QUERY_CHARS = 1500;
 export const JUDGE_TIMEOUT_MS = 8000;

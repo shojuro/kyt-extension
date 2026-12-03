@@ -11,10 +11,10 @@
 // Pure module: tests/unit/time-intent.test.js. The pool comes from the
 // nearest_memory_facts function; search_memories shows the judge the messages.
 
-import { JUDGE_TIME_PASSAGES } from "./section-judge.ts";
+import { JUDGE_SUBJECT_PASSAGES, JUDGE_TIME_PASSAGES } from "./section-judge.ts";
 import { isOnSubject, readLabels, subjectsNamedIn } from "./fact-labels.ts";
 
-export { JUDGE_TIME_PASSAGES };
+export { JUDGE_SUBJECT_PASSAGES, JUDGE_TIME_PASSAGES };
 
 export type TimeOrder = "first" | "latest";
 
@@ -28,6 +28,8 @@ export interface TimeIntent {
 /** Facts read from the index for a time question, and how many messages are shown. */
 export const TIME_FACT_POOL = 100;
 export const TIME_FACT_SIMILARITY = 0.5;
+/** Facts read by label for a named subject, earliest or newest first (memory_facts_on_subjects). */
+export const SUBJECT_FACT_POOL = 40;
 /**
  * A fact counts as on the subject when it is this close to the best match.
  * Recall set, 2026-12-02: 0.05 was tried and put back. It dropped a newer
@@ -183,4 +185,54 @@ export function selectTimedTurns(
         candidates.sort((a, b) => b.similarity - a.similarity);
     }
     return candidates.slice(0, max).map(({ at: _at, ...rest }) => rest);
+}
+
+/**
+ * The time question's messages, with the earliest (or newest) messages on a
+ * named subject added: `subjectFacts` are the facts labelled with a subject
+ * the question names, read by label and time, not by closeness of meaning.
+ *
+ * Why: the pool above holds the 100 closest facts, and the first statement
+ * about a thing is often not among them. Recall set, 2026-12-03: the first
+ * RunPod message was the 536th closest fact and the earliest of 13 messages
+ * labelled RunPod; the first Claude Code message was 65th, outside the margin,
+ * and the earliest of 92.
+ *
+ * Added beside what the margin picked, never in its place: the earliest
+ * message that mentions a thing is not always the answer ("what did I first
+ * plan to do with X"). A few are added; all are shown in time order.
+ */
+export function addSubjectTurns(
+    picked: TimedTurn[] | null | undefined,
+    subjectFacts: PoolFact[] | null | undefined,
+    intent: TimeIntent | null,
+    max = JUDGE_SUBJECT_PASSAGES,
+): TimedTurn[] {
+    const base = picked ?? [];
+    if (!intent?.order || !Array.isArray(subjectFacts) || subjectFacts.length === 0) return base;
+    const order = intent.order;
+
+    const byMessage = new Map<string, TimedTurn & { at: number }>();
+    for (const f of subjectFacts) {
+        if (!f || typeof f.turn_id !== "string" || typeof f.fact !== "string" || !f.fact.trim()) continue;
+        const at = timeOf(f.said_at);
+        if (!Number.isFinite(at) || readLabels(f.labels)?.source === "quoted") continue;
+        const key = typeof f.content_key === "string" && f.content_key ? `k:${f.content_key}` : `t:${f.turn_id}`;
+        const seen = byMessage.get(key);
+        if (!seen) byMessage.set(key, { turn_id: f.turn_id, fact: f.fact.trim(), similarity: Number(f.similarity) || 0, said_at: f.said_at as string, at });
+        else if (at < seen.at) { seen.turn_id = f.turn_id; seen.fact = f.fact.trim(); seen.said_at = f.said_at as string; seen.at = at; }
+    }
+
+    const have = new Set(base.map((t) => t.turn_id));
+    const byTime = (a: { at: number }, b: { at: number }) => (order === "first" ? a.at - b.at : b.at - a.at);
+    const extra = [...byMessage.values()]
+        .filter((c) => !have.has(c.turn_id))
+        .filter((c) => intent.from === null || intent.to === null || (c.at >= intent.from && c.at < intent.to))
+        .sort(byTime)
+        .slice(0, Math.max(0, max));
+    if (extra.length === 0) return base;
+
+    return [...base.map((t) => ({ ...t, at: timeOf(t.said_at) })), ...extra]
+        .sort(byTime)
+        .map(({ at: _at, ...rest }) => rest);
 }
