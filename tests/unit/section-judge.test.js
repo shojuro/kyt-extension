@@ -14,6 +14,7 @@ import {
     buildJudgePrompt,
     parseJudgeReply,
     mergeJudgements,
+    orderByTime,
     applyJudgement,
     turnPassages,
     judgedTurnResults,
@@ -231,5 +232,41 @@ describe('the judge is asked twice and the two answers are merged (2026-12-09: i
         const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
         expect(src).toMatch(/Promise\.allSettled\(\s*\[\s*askJudge\(\),\s*askJudge\(\)\s*\]/);
         expect(src).toContain('mergeJudgements(');
+    });
+});
+
+describe('for "first" and "latest" questions the kept passages are put in date order by code (2026-12-10)', () => {
+    // 2026-12-09, "What did I most recently say about whether paying for
+    // ChatGPT is worth it?": in 40 judge answers the right message (said
+    // 2026-02-13) was kept 30 times but put first only 7 times; the rest led
+    // with messages from 2025-09 and the cut to five whole messages lost it.
+    const passage = (created_at) => ({ id: created_at || 'none', created_at });
+    const passages = [passage('2025-09-25T00:00:00.000Z'), passage('2026-02-13T00:00:00.000Z'), passage('2025-10-12T00:00:00.000Z'), passage(''), passage('2025-09-07T00:00:00.000Z')];
+
+    it('"latest" puts the newest kept passage first', () => {
+        const out = orderByTime({ relevant: [0, 4, 2, 1], whole: [1] }, passages, 'latest');
+        expect(out.relevant).toEqual([1, 2, 0, 4]);
+        expect(out.whole).toEqual([1]);
+    });
+
+    it('"first" puts the earliest kept passage first', () => {
+        expect(orderByTime({ relevant: [1, 0, 2, 4], whole: [] }, passages, 'first').relevant).toEqual([4, 0, 2, 1]);
+    });
+
+    it('passages with no date follow the dated ones, and equal dates keep the judge\'s order', () => {
+        const same = [passage('2026-02-13T00:00:00.000Z'), passage('2026-02-13T00:00:00.000Z'), passage(''), passage('2026-03-01T00:00:00.000Z')];
+        expect(orderByTime({ relevant: [2, 1, 0, 3], whole: [] }, same, 'latest').relevant).toEqual([3, 1, 0, 2]);
+    });
+
+    it('only passages the judge kept are returned, and other questions are left alone', () => {
+        const j = { relevant: [0, 4, 1], whole: [] };
+        expect(orderByTime(j, passages, 'latest').relevant.sort()).toEqual([0, 1, 4]);
+        expect(orderByTime(j, passages, null)).toEqual(j);
+        expect(orderByTime(j, passages, undefined)).toEqual(j);
+    });
+
+    it('the search applies it between merging and scoring', () => {
+        const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
+        expect(src).toMatch(/orderByTime\(\s*mergeJudgements\(first, second\),\s*passages,\s*intent\?\.order/);
     });
 });

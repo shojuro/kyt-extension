@@ -212,6 +212,33 @@ export const JUDGE_RULE: SelectionRule = {
     outline: WHOLE_SCORE,
 };
 
+/**
+ * The kept passages in date order, for a question that asks for the first or
+ * the latest time something was said. The judge decides what is relevant;
+ * which of those is earliest or newest is a fact, so code decides it. Asked
+ * to order by date itself, the judge mostly did not: on 2026-12-09, for "What
+ * did I most recently say about whether paying for ChatGPT is worth it?", 30
+ * of 40 answers kept the right message (2026-02-13) but only 7 put it ahead
+ * of messages from 2025-09, and the cut to MAX_JUDGED_TURNS lost it.
+ * Passages without a date follow the dated ones; equal dates keep the
+ * judge's order. Other questions are returned unchanged.
+ */
+export function orderByTime(judgement: Judgement, passages: { created_at?: unknown }[], order: "first" | "latest" | null | undefined): Judgement {
+    if (order !== "first" && order !== "latest") return judgement;
+    const when = (position: number): number => {
+        const ms = Date.parse(String(passages[position]?.created_at ?? ""));
+        return Number.isFinite(ms) ? ms : NaN;
+    };
+    const ranked = judgement.relevant.map((position, rank) => ({ position, rank, ms: when(position) }));
+    ranked.sort((a, b) => {
+        const aDated = !Number.isNaN(a.ms), bDated = !Number.isNaN(b.ms);
+        if (aDated !== bDated) return aDated ? -1 : 1;
+        if (aDated && a.ms !== b.ms) return order === "latest" ? b.ms - a.ms : a.ms - b.ms;
+        return a.rank - b.rank;
+    });
+    return { relevant: ranked.map((r) => r.position), whole: judgement.whole };
+}
+
 /** Only the sections the judge kept, in its order, scored for selection. */
 export function applyJudgement(hits: SectionHit[], judgement: Judgement): SectionHit[] {
     const out: SectionHit[] = [];

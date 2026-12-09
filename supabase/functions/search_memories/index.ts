@@ -36,6 +36,7 @@ import {
     JUDGE_TIMEOUT_MS,
     parseJudgeReply,
     mergeJudgements,
+    orderByTime,
     TURN_KIND,
     type TurnCandidate,
     turnPassages,
@@ -274,7 +275,8 @@ async function withJudge(
                 const [first, second] = answers.map((r) => r.status === "fulfilled" ? r.value : null);
                 if (!first && !second) throw (answers[0] as PromiseRejectedResult).reason;
                 rerankMs = Date.now() - judgeStarted;
-                const judgement = mergeJudgements(first, second);
+                // First/latest questions: the judge picks, the dates order.
+                const judgement = orderByTime(mergeJudgements(first, second), passages, intent?.order);
                 const kept = applyJudgement(passages, judgement);
                 sectionHits = kept.filter((p) => (p.kind as string) !== TURN_KIND);
                 // Structured decisions (technical questions) are exact facts added
