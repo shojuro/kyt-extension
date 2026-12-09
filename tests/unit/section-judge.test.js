@@ -4,6 +4,7 @@
  * in sections of an unrelated pasted document by similarity (0.615).
  */
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
     JUDGE_SYSTEM_PROMPT,
     JUDGE_RULE,
@@ -12,6 +13,7 @@ import {
     JUDGE_PASSAGE_CHARS,
     buildJudgePrompt,
     parseJudgeReply,
+    mergeJudgements,
     applyJudgement,
     turnPassages,
     judgedTurnResults,
@@ -178,5 +180,56 @@ describe('judge instructions', () => {
         const { JUDGE_SYSTEM_PROMPT } = await import('../../supabase/functions/_shared/section-judge.ts');
         expect(JUDGE_SYSTEM_PROMPT).toMatch(/pastes or quotes someone else's words/);
         expect(JUDGE_SYSTEM_PROMPT).toMatch(/Put the user's own statements first/);
+    });
+});
+
+describe('the judge is asked twice and the two answers are merged (2026-12-09: identical input, different answers; one question failed 5 runs in 34)', () => {
+    const j = (relevant, whole = []) => ({ relevant, whole });
+
+    it('keeps near the top a passage one answer ranked first, even when the other ranked it last', () => {
+        // The two real answers of 2026-12-09 on the same 32 passages (zero-based).
+        const good = j([5, 22, 21, 6, 14, 11, 23, 19]);
+        const late = j([11, 19, 9, 10, 14, 23, 8, 5]);
+        const merged = mergeJudgements(good, late);
+        expect(merged.relevant.indexOf(5)).toBeLessThan(2);
+        expect(merged.relevant.indexOf(22)).toBeLessThan(5);
+    });
+
+    it('keeps a passage only one answer kept', () => {
+        const merged = mergeJudgements(j([23, 19, 10, 14, 9, 11]), j([5, 22, 21, 6, 14, 11, 23, 19]));
+        expect(merged.relevant).toContain(5);
+        expect(merged.relevant.indexOf(5)).toBeLessThan(5);
+    });
+
+    it('ranks a passage both kept above one kept once at the same place', () => {
+        expect(mergeJudgements(j([1, 2]), j([3, 2])).relevant[0]).toBe(2);
+    });
+
+    it('is the same whichever answer comes first', () => {
+        const a = j([4, 1, 7]);
+        const b = j([7, 2]);
+        expect(mergeJudgements(a, b)).toEqual(mergeJudgements(b, a));
+    });
+
+    it('keeps the limit, and wants whole only what it kept', () => {
+        const a = j([0, 1, 2, 3, 4, 5, 6, 7], [7]);
+        const b = j([8, 9, 10, 11, 12, 13, 14, 15], [8]);
+        const merged = mergeJudgements(a, b);
+        expect(merged.relevant).toHaveLength(JUDGE_MAX_KEPT);
+        expect(new Set(merged.relevant).size).toBe(JUDGE_MAX_KEPT);
+        expect(merged.whole).toEqual([8]);
+        expect(merged.relevant).not.toContain(7);
+    });
+
+    it('two empty answers stay empty; one answer alone is itself', () => {
+        expect(mergeJudgements(j([]), j([]))).toEqual({ relevant: [], whole: [] });
+        expect(mergeJudgements(j([3, 1], [1]), null)).toEqual({ relevant: [3, 1], whole: [1] });
+        expect(mergeJudgements(null, j([2]))).toEqual({ relevant: [2], whole: [] });
+    });
+
+    it('the search makes both calls at once and merges them', () => {
+        const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
+        expect(src).toMatch(/Promise\.allSettled\(\s*\[\s*askJudge\(\),\s*askJudge\(\)\s*\]/);
+        expect(src).toContain('mergeJudgements(');
     });
 });

@@ -170,6 +170,35 @@ export function parseJudgeReply(reply: unknown, count: number): Judgement {
     return { relevant, whole };
 }
 
+/**
+ * Two answers to the same question, as one. On identical input at temperature
+ * 0 the judge answers differently from one call to the next: on 2026-12-09 one
+ * question's right passage was first in one answer, eighth in another and
+ * absent from a third (5 failures in 34 runs). Each passage scores 1/place in
+ * each answer that kept it; a passage either answer kept stays, one both kept
+ * rises. Ties go to the passage both kept, then the better single place, then
+ * the earlier passage.
+ * An answer that failed is passed as null and the other stands alone.
+ */
+export function mergeJudgements(a: Judgement | null, b: Judgement | null): Judgement {
+    const answers = [a, b].filter((x): x is Judgement => !!x);
+    const score = new Map<number, number>();
+    const best = new Map<number, number>();
+    const votes = new Map<number, number>();
+    for (const answer of answers) {
+        answer.relevant.forEach((position, rank) => {
+            score.set(position, (score.get(position) ?? 0) + 1 / (rank + 1));
+            best.set(position, Math.min(best.get(position) ?? Infinity, rank));
+            votes.set(position, (votes.get(position) ?? 0) + 1);
+        });
+    }
+    const relevant = [...score.keys()]
+        .sort((x, y) => (score.get(y)! - score.get(x)!) || (votes.get(y)! - votes.get(x)!) || (best.get(x)! - best.get(y)!) || (x - y))
+        .slice(0, JUDGE_MAX_KEPT);
+    const wanted = new Set(answers.flatMap((answer) => answer.whole));
+    return { relevant, whole: relevant.filter((position) => wanted.has(position)).sort((x, y) => x - y) };
+}
+
 // Scores given to judged sections so the shared selection code can order
 // them: kept sections sit just under 0.90 in the judge's order; a section
 // whose whole message is wanted sits at 0.95 or above, which asks for the

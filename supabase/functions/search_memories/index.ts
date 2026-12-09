@@ -35,6 +35,7 @@ import {
     JUDGE_SYSTEM_PROMPT,
     JUDGE_TIMEOUT_MS,
     parseJudgeReply,
+    mergeJudgements,
     TURN_KIND,
     type TurnCandidate,
     turnPassages,
@@ -257,14 +258,23 @@ async function withJudge(
             try {
                 const anthropic = new AnthropicClient(anthropicKey!, { userId, edgeFunction: "search_memories" });
                 const judgeStarted = Date.now();
-                const reply = await anthropic.generateJsonCompletion(
-                    JUDGE_SYSTEM_PROMPT,
-                    buildJudgePrompt(query, passages),
-                    { maxTokens: JUDGE_MAX_TOKENS, maxRetries: 0, timeoutMs: JUDGE_TIMEOUT_MS, operation: "section_judge" },
-                    requestId,
+                const judgePrompt = buildJudgePrompt(query, passages);
+                const askJudge = async () => parseJudgeReply(
+                    await anthropic.generateJsonCompletion(
+                        JUDGE_SYSTEM_PROMPT,
+                        judgePrompt,
+                        { maxTokens: JUDGE_MAX_TOKENS, maxRetries: 0, timeoutMs: JUDGE_TIMEOUT_MS, operation: "section_judge" },
+                        requestId,
+                    ),
+                    passages.length,
                 );
+                // Asked twice at once: the judge answers identical input
+                // differently from call to call (see mergeJudgements).
+                const answers = await Promise.allSettled([askJudge(), askJudge()]);
+                const [first, second] = answers.map((r) => r.status === "fulfilled" ? r.value : null);
+                if (!first && !second) throw (answers[0] as PromiseRejectedResult).reason;
                 rerankMs = Date.now() - judgeStarted;
-                const judgement = parseJudgeReply(reply, passages.length);
+                const judgement = mergeJudgements(first, second);
                 const kept = applyJudgement(passages, judgement);
                 sectionHits = kept.filter((p) => (p.kind as string) !== TURN_KIND);
                 // Structured decisions (technical questions) are exact facts added
@@ -279,6 +289,7 @@ async function withJudge(
                     shownIds: passages.map((p) => String(p.turn_id ?? p.id).slice(0, 8)),
                     keywordTerms: terms,
                     relevant: judgement.relevant.map((i) => i + 1),
+                    answers: [first, second].map((j) => j ? j.relevant.map((i) => i + 1) : null),
                     whole: judgement.whole.map((i) => i + 1),
                 });
             } catch (e) {
