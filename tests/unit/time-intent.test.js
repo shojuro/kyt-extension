@@ -188,3 +188,19 @@ describe('addSubjectTurns: messages on a named subject, found by label and time'
         expect(addSubjectTurns(picked, onSubject, null)).toEqual(picked);
     });
 });
+
+// 2026-12-09: by label and time alone, "most recently said about whether paying
+// for ChatGPT is worth it" got the three newest ChatGPT messages on other matters
+// (closeness 0.32 to 0.48) and the judge passed over both right ones.
+describe('the subject search keeps the time search\'s closeness floor', () => {
+    it('sends the question vector and the floor, and the database applies it', async () => {
+        const { readFileSync } = await import('node:fs');
+        const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
+        const call = src.slice(src.indexOf('"memory_facts_on_subjects"'), src.indexOf('if (subjectError)'));
+        expect(call).toMatch(/query_embedding:\s*queryEmbedding/);
+        expect(call).toMatch(/match_threshold:\s*TIME_FACT_SIMILARITY/);
+        const sql = readFileSync('supabase/migrations/20261209010000_memory_facts_on_subjects_floor.sql', 'utf8');
+        expect(sql).toMatch(/1 - \(f\.embedding <=> query_embedding\) >= match_threshold/);
+        expect(sql).toMatch(/drop function if exists public\.memory_facts_on_subjects\(uuid, text\[\], boolean, integer, uuid, integer\);/);
+    });
+});

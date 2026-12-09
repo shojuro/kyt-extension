@@ -172,6 +172,10 @@ async function withJudge(
                         p_latest: intent.order === "latest",
                         p_limit: SUBJECT_FACT_POOL,
                         p_project_id: projectId || null,
+                        // Same floor as the pool above: by label alone, a subject with
+                        // many messages gives its newest ones on any matter.
+                        query_embedding: queryEmbedding,
+                        match_threshold: TIME_FACT_SIMILARITY,
                     });
                     if (subjectError) {
                         Logger.warn("Subject search failed (search continues)", { requestId, error: subjectError.message });
