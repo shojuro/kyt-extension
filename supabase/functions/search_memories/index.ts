@@ -31,6 +31,7 @@ import {
     JUDGE_SECTION_PASSAGES,
     judgedTurnResults,
     JUDGE_MAX_TOKENS,
+    JUDGE_MODELS,
     JUDGE_RULE,
     JUDGE_SYSTEM_PROMPT,
     JUDGE_TIMEOUT_MS,
@@ -260,23 +261,25 @@ async function withJudge(
                 const anthropic = new AnthropicClient(anthropicKey!, { userId, edgeFunction: "search_memories" });
                 const judgeStarted = Date.now();
                 const judgePrompt = buildJudgePrompt(query, passages);
-                const askJudge = async () => parseJudgeReply(
-                    await anthropic.generateJsonCompletion(
+                const judgeMs: (number | null)[] = JUDGE_MODELS.map(() => null);
+                const askJudge = async (model: string, call: number) => {
+                    const reply = await anthropic.generateJsonCompletion(
                         JUDGE_SYSTEM_PROMPT,
                         judgePrompt,
-                        { maxTokens: JUDGE_MAX_TOKENS, maxRetries: 0, timeoutMs: JUDGE_TIMEOUT_MS, operation: "section_judge" },
+                        { maxTokens: JUDGE_MAX_TOKENS, maxRetries: 0, timeoutMs: JUDGE_TIMEOUT_MS, operation: "section_judge", model },
                         requestId,
-                    ),
-                    passages.length,
-                );
-                // Asked twice at once: the judge answers identical input
+                    );
+                    judgeMs[call] = Date.now() - judgeStarted;
+                    return parseJudgeReply(reply, passages.length);
+                };
+                // Several calls at once: the judge answers identical input
                 // differently from call to call (see mergeJudgements).
-                const answers = await Promise.allSettled([askJudge(), askJudge()]);
-                const [first, second] = answers.map((r) => r.status === "fulfilled" ? r.value : null);
-                if (!first && !second) throw (answers[0] as PromiseRejectedResult).reason;
+                const settled = await Promise.allSettled(JUDGE_MODELS.map(askJudge));
+                const answers = settled.map((r) => r.status === "fulfilled" ? r.value : null);
+                if (answers.every((a) => !a)) throw (settled[0] as PromiseRejectedResult).reason;
                 rerankMs = Date.now() - judgeStarted;
                 // First/latest questions: the judge picks, the dates order.
-                const judgement = orderByTime(mergeJudgements(first, second), passages, intent?.order);
+                const judgement = orderByTime(mergeJudgements(...answers), passages, intent?.order);
                 const kept = applyJudgement(passages, judgement);
                 sectionHits = kept.filter((p) => (p.kind as string) !== TURN_KIND);
                 // Structured decisions (technical questions) are exact facts added
@@ -291,7 +294,10 @@ async function withJudge(
                     shownIds: passages.map((p) => String(p.turn_id ?? p.id).slice(0, 8)),
                     keywordTerms: terms,
                     relevant: judgement.relevant.map((i) => i + 1),
-                    answers: [first, second].map((j) => j ? j.relevant.map((i) => i + 1) : null),
+                    answers: answers.map((j) => j ? j.relevant.map((i) => i + 1) : null),
+                    judgeModels: JUDGE_MODELS,
+                    judgeMs,
+                    judgeErrors: settled.map((r) => r.status === "rejected" ? String((r.reason as Error)?.message ?? r.reason).slice(0, 120) : null),
                     whole: judgement.whole.map((i) => i + 1),
                 });
             } catch (e) {

@@ -13,6 +13,11 @@ export const ANTHROPIC_VERSION = "2023-06-01";
 interface ModelProfile {
     /** Adaptive thinking is on by default and effort is set in output_config. */
     adaptiveThinking: boolean;
+    /**
+     * What to send as `thinking` to keep these short calls from thinking.
+     * null: thinking cannot be turned off (Opus 5.5); effort alone limits it.
+     */
+    thinkingOff?: Record<string, unknown> | null;
     /** temperature / top_p / top_k are accepted. */
     sampling: boolean;
     /** USD per token. */
@@ -45,6 +50,25 @@ const MODEL_PROFILES: Record<string, ModelProfile> = {
         cacheWriteMultiplier: 1.25,
         cacheReadMultiplier: 0.1,
     },
+    // Stronger models, used only where a call names one (the judge trial of
+    // 2026-12-10). Sonnet 5.5 rejects thinking "disabled" and takes
+    // "between_tools" instead; Opus 5.5 rejects both and always thinks.
+    "claude-sonnet-5-5": {
+        adaptiveThinking: true,
+        thinkingOff: { type: "between_tools" },
+        sampling: false,
+        price: { input: 2.0 * PER_MTOK, output: 10.0 * PER_MTOK },
+        cacheWriteMultiplier: 1.25,
+        cacheReadMultiplier: 0.05,
+    },
+    "claude-opus-5-5": {
+        adaptiveThinking: true,
+        thinkingOff: null,
+        sampling: false,
+        price: { input: 4.0 * PER_MTOK, output: 20.0 * PER_MTOK },
+        cacheWriteMultiplier: 1.25,
+        cacheReadMultiplier: 0.05,
+    },
     "claude-haiku-4-5": HAIKU_4_5,
     "claude-haiku-4-5-20251001": HAIKU_4_5,
 };
@@ -67,7 +91,9 @@ export const TOKENIZER_SCALE = 1.3;
 /** max_tokens to send for an answer budget of `answerTokens`. */
 export function effectiveMaxTokens(model: string, answerTokens: number): number {
     if (!profileFor(model).adaptiveThinking) return answerTokens;
-    return Math.ceil(answerTokens * TOKENIZER_SCALE) + THINKING_HEADROOM_TOKENS;
+    // A model whose thinking cannot be switched off gets more room for it.
+    const headroom = profileFor(model).thinkingOff === null ? 4 * THINKING_HEADROOM_TOKENS : THINKING_HEADROOM_TOKENS;
+    return Math.ceil(answerTokens * TOKENIZER_SCALE) + headroom;
 }
 
 /** Replaces the assistant "{" prefill, which Haiku 5.5 rejects with a 400. */
@@ -106,7 +132,8 @@ export function buildMessagesBody(input: MessagesBodyInput): Record<string, unkn
         // Thinking off: left adaptive, these short extraction and classification
         // calls spent about two thirds of their output tokens on it (2026-11-13:
         // ~1,090 output tokens per entity extraction against ~380 of answer).
-        body.thinking = { type: "disabled" };
+        const off = profile.thinkingOff === undefined ? { type: "disabled" } : profile.thinkingOff;
+        if (off) body.thinking = off;
         body.output_config = { effort: ANTHROPIC_EFFORT };
     }
     if (profile.sampling && typeof input.temperature === "number") {

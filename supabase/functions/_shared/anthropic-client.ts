@@ -33,6 +33,8 @@ export interface CompletionOptions {
     timeoutMs?: number;
     operation?: string;
     enableCache?: boolean;
+    /** A model other than ANTHROPIC_MODEL, for this call only. */
+    model?: string;
 }
 
 export interface ClientContext {
@@ -90,7 +92,7 @@ export class AnthropicClient {
             const data = await response.json() as MessagesResponse;
 
             // Fire-and-forget: cost logging must never block the completion
-            this.logCost(data, operation, requestId).catch(err =>
+            this.logCost(data, operation, requestId, String(body.model ?? AnthropicClient.MODEL)).catch(err =>
                 Logger.warn(`Cost logging failed (non-fatal): ${err.message}`, { requestId })
             );
 
@@ -166,7 +168,7 @@ export class AnthropicClient {
         } = options;
 
         const data = await this.callMessages(
-            buildMessagesBody({ systemPrompt, userPrompt, maxTokens, temperature, enableCache: options.enableCache, json: true }),
+            buildMessagesBody({ systemPrompt, userPrompt, maxTokens, temperature, enableCache: options.enableCache, json: true, model: options.model }),
             { maxRetries, timeoutMs },
             operation,
             requestId
@@ -220,18 +222,19 @@ export class AnthropicClient {
     private async logCost(
         data: { usage?: AnthropicUsage },
         operation: string,
-        requestId?: string
+        requestId?: string,
+        model: string = AnthropicClient.MODEL
     ): Promise<void> {
         const inputTokens = data.usage?.input_tokens || 0;
         const outputTokens = data.usage?.output_tokens || 0;
         const cacheCreationTokens = data.usage?.cache_creation_input_tokens || 0;
         const cacheReadTokens = data.usage?.cache_read_input_tokens || 0;
 
-        const estimatedCost = estimateCostUsd(AnthropicClient.MODEL, data.usage);
+        const estimatedCost = estimateCostUsd(model, data.usage);
 
         await CostMonitor.logUsage({
             service: "anthropic",
-            model: AnthropicClient.MODEL,
+            model: model,
             operation,
             cost: estimatedCost,
             requestId,
@@ -245,7 +248,7 @@ export class AnthropicClient {
 
         Logger.info("Anthropic completion generated", {
             requestId,
-            model: AnthropicClient.MODEL,
+            model: model,
             operation,
             inputTokens,
             outputTokens,

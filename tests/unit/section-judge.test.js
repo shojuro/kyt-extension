@@ -14,6 +14,7 @@ import {
     buildJudgePrompt,
     parseJudgeReply,
     mergeJudgements,
+    JUDGE_MODELS,
     orderByTime,
     applyJudgement,
     turnPassages,
@@ -230,7 +231,7 @@ describe('the judge is asked twice and the two answers are merged (2026-12-09: i
 
     it('the search makes both calls at once and merges them', () => {
         const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
-        expect(src).toMatch(/Promise\.allSettled\(\s*\[\s*askJudge\(\),\s*askJudge\(\)\s*\]/);
+        expect(src).toMatch(/Promise\.allSettled\(JUDGE_MODELS\.map\(askJudge\)\)/);
         expect(src).toContain('mergeJudgements(');
     });
 });
@@ -267,6 +268,40 @@ describe('for "first" and "latest" questions the kept passages are put in date o
 
     it('the search applies it between merging and scoring', () => {
         const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
-        expect(src).toMatch(/orderByTime\(\s*mergeJudgements\(first, second\),\s*passages,\s*intent\?\.order/);
+        expect(src).toMatch(/orderByTime\(\s*mergeJudgements\(\.\.\.answers\),\s*passages,\s*intent\?\.order/);
+    });
+});
+
+describe('each judge call names its model (2026-12-10)', () => {
+    it('every listed model has a price and request profile, and three answers merge like two', async () => {
+        const { buildMessagesBody, estimateCostUsd } = await import('../../supabase/functions/_shared/anthropic-model.ts');
+        expect(JUDGE_MODELS.length).toBeGreaterThan(0);
+        for (const model of JUDGE_MODELS) {
+            expect(() => buildMessagesBody({ systemPrompt: 's', userPrompt: 'u', maxTokens: 160, json: true, model })).not.toThrow();
+            expect(estimateCostUsd(model, { input_tokens: 1000, output_tokens: 10 })).toBeGreaterThan(0);
+        }
+        const j = (relevant) => ({ relevant, whole: [] });
+        expect(mergeJudgements(j([1, 2]), j([2, 3]), j([2])).relevant[0]).toBe(2);
+        expect(mergeJudgements(null, null, j([4])).relevant).toEqual([4]);
+    });
+
+    it('thinking is switched off the way each model accepts', async () => {
+        const { buildMessagesBody } = await import('../../supabase/functions/_shared/anthropic-model.ts');
+        const body = (model) => buildMessagesBody({ systemPrompt: 's', userPrompt: 'u', maxTokens: 160, model });
+        expect(body('claude-haiku-5-5').thinking).toEqual({ type: 'disabled' });
+        expect(body('claude-sonnet-5-5').thinking).toEqual({ type: 'between_tools' });
+        expect('thinking' in body('claude-opus-5-5')).toBe(false);
+        for (const m of ['claude-sonnet-5-5', 'claude-opus-5-5']) {
+            expect(body(m).output_config).toEqual({ effort: 'low' });
+            expect('temperature' in buildMessagesBody({ systemPrompt: 's', userPrompt: 'u', maxTokens: 1, temperature: 0, model: m })).toBe(false);
+        }
+    });
+
+    it('the search passes the model to the call and logs answers per model', () => {
+        const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
+        expect(src).toMatch(/operation: "section_judge", model \}/);
+        expect(src).toContain('judgeModels: JUDGE_MODELS');
+        const client = readFileSync('supabase/functions/_shared/anthropic-client.ts', 'utf8');
+        expect(client).toContain('model: options.model');
     });
 });
