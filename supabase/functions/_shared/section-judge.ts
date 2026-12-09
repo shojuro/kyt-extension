@@ -25,15 +25,18 @@ export const JUDGE_SUBJECT_PASSAGES = 3;
 export const JUDGE_MAX_PASSAGES = JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_FACT_PASSAGES + JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SECTION_PASSAGES;
 export const JUDGE_PASSAGE_CHARS = 1200;
 export const JUDGE_QUERY_CHARS = 1500;
-// 15 s while the trial below runs (Opus 5.5 always thinks); it was 8 s.
-export const JUDGE_TIMEOUT_MS = 15000;
+export const JUDGE_TIMEOUT_MS = 8000;
 /**
- * The model of each judge call; all run at once and their answers are merged.
- * TRIAL 2026-12-10: one call each to three models, so every search gives one
- * answer per model on identical input and the log line "Judge" can be read
- * per model. Before the trial this was two calls to claude-haiku-5-5.
+ * The model of each judge call; all run at once and their answers are merged
+ * (one entry: one call, no merging). Trial of 2026-12-10, 20 runs of three
+ * time questions with Haiku 5.5, Sonnet 5.5 and Opus 5.5 each answering the
+ * same input once per search: the right message was kept by Haiku in 21 of
+ * 60 answers, by Sonnet in 60 of 60 and by Opus in 60 of 60, all three in
+ * about 1 to 1.5 s. Sonnet and Opus gave nearly the same answer every run, so
+ * one call is enough for them. Now under measurement on the whole set: Opus
+ * alone. Before the trial this was two calls to claude-haiku-5-5.
  */
-export const JUDGE_MODELS: string[] = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
+export const JUDGE_MODELS: string[] = ["claude-opus-5-5"];
 export const JUDGE_MAX_TOKENS = 160;
 /**
  * Passages the judge may keep. On identical input at temperature 0 it kept 29
