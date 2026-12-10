@@ -35,10 +35,13 @@ export const JUDGE_TIMEOUT_MS = 8000;
  * about 1 to 1.5 s. Sonnet and Opus gave nearly the same answer every run, so
  * one call is enough for them. Whole working set, Opus alone: 98 of 99 (two
  * Haiku calls: 97), no errors, about 1.6 s a call, about $0.028 a search.
- * Now under measurement on the whole set: Sonnet alone. Before the trial
- * this was two calls to claude-haiku-5-5.
+ * Sonnet alone, two runs: 95 and 94 of 99, about $0.014 a search; it is too
+ * strict and breaks three questions Opus holds (nar-jericho returns nothing,
+ * de-chirico loses the right message, none-perplexity-cancel returns one).
+ * So the judge is Opus alone. Before the trial this was two calls to
+ * claude-haiku-5-5.
  */
-export const JUDGE_MODELS: string[] = ["claude-sonnet-5-5"];
+export const JUDGE_MODELS: string[] = ["claude-opus-5-5"];
 export const JUDGE_MAX_TOKENS = 160;
 /**
  * Passages the judge may keep. On identical input at temperature 0 it kept 29
