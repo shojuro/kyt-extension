@@ -23,7 +23,7 @@ import { isRecallAttempt } from "../_shared/recall-attempts.ts";
 import { KEYWORD_LANE, KEYWORD_TURN_CANDIDATES, keywordPassages, keywordTerms } from "../_shared/keyword-lane.ts";
 import { FACT_CANDIDATES, FACT_CANDIDATE_SIMILARITY, FACT_LANE, factPassages, factTurnCandidates, type FactHit } from "../_shared/memory-facts.ts";
 import { saidAtByTurn, turnIdOf, withSaidAt } from "../_shared/said-at.ts";
-import { JUDGE_SUBJECT_PASSAGES, JUDGE_TIME_PASSAGES, SUBJECT_FACT_POOL, TIME_FACT_POOL, TIME_FACT_SIMILARITY, TIME_LANE, addSubjectTurns, namedSubjects, selectTimedTurns, timeIntent, type PoolFact } from "../_shared/time-intent.ts";
+import { JUDGE_SUBJECT_LABEL_PASSAGES, JUDGE_SUBJECT_PASSAGES, JUDGE_TIME_PASSAGES, SUBJECT_FACT_POOL, TIME_FACT_POOL, TIME_FACT_SIMILARITY, TIME_LANE, addSubjectTurns, namedSubjects, selectTimedTurns, timeIntent, type PoolFact } from "../_shared/time-intent.ts";
 import { AnthropicClient } from "../_shared/anthropic-client.ts";
 import {
     applyJudgement,
@@ -152,6 +152,7 @@ async function withJudge(
         let timeTurns: TurnCandidate[] = [];
         let timeSubjects: string[] = [];
         let subjectTurnsAdded = 0;
+        let subjectLabelTurnsAdded = 0;
         const intent = judgeTurns && anthropicKey ? timeIntent(query) : null;
         if (intent && Array.isArray(queryEmbedding) && queryEmbedding.length > 0) {
             const { data, error } = await admin.rpc("nearest_memory_facts", {
@@ -169,24 +170,34 @@ async function withJudge(
                 // A named subject: also the earliest (or newest) messages
                 // labelled with it, wherever they sit by closeness of meaning.
                 if (timeSubjects.length > 0) {
-                    const { data: onSubject, error: subjectError } = await admin.rpc("memory_facts_on_subjects", {
+                    // Twice at once: close in meaning to the question (the floor
+                    // of the pool above: by label alone, a subject with many
+                    // messages gives its newest ones on any matter), and a few by
+                    // label and date alone, for a question that names nothing
+                    // but the subject (JUDGE_SUBJECT_LABEL_PASSAGES).
+                    const subjectSearch = (floored: boolean) => admin.rpc("memory_facts_on_subjects", {
                         p_user_id: userId,
                         p_subjects: timeSubjects,
                         p_latest: intent.order === "latest",
                         p_limit: SUBJECT_FACT_POOL,
                         p_project_id: projectId || null,
-                        // Same floor as the pool above: by label alone, a subject with
-                        // many messages gives its newest ones on any matter.
-                        query_embedding: queryEmbedding,
-                        match_threshold: TIME_FACT_SIMILARITY,
+                        ...(floored ? { query_embedding: queryEmbedding, match_threshold: TIME_FACT_SIMILARITY } : {}),
                     });
+                    const [{ data: onSubject, error: subjectError }, { data: byLabel, error: labelError }] = await Promise.all([subjectSearch(true), subjectSearch(false)]);
+                    const before = picked.length;
                     if (subjectError) {
                         Logger.warn("Subject search failed (search continues)", { requestId, error: subjectError.message });
                     } else {
-                        const before = picked.length;
                         picked = addSubjectTurns(picked, (onSubject ?? []) as PoolFact[], intent);
-                        subjectTurnsAdded = picked.length - before;
                     }
+                    if (labelError) {
+                        Logger.warn("Subject search by label alone failed (search continues)", { requestId, error: labelError.message });
+                    } else {
+                        const beforeLabel = picked.length;
+                        picked = addSubjectTurns(picked, (byLabel ?? []) as PoolFact[], intent, JUDGE_SUBJECT_LABEL_PASSAGES);
+                        subjectLabelTurnsAdded = picked.length - beforeLabel;
+                    }
+                    subjectTurnsAdded = picked.length - before;
                 }
                 if (picked.length > 0) {
                     const { data: rows, error: rowsError } = await admin
@@ -239,7 +250,7 @@ async function withJudge(
         // Shown first, in the order the question's time asks for (earliest,
         // newest, or closest within the period); the other lanes leave them out.
         const timePassages = judge && anthropicKey
-            ? factPassages(timeTurns, [], JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES).map((p) => ({ ...p, lane: TIME_LANE } as unknown as SectionHit))
+            ? factPassages(timeTurns, [], JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SUBJECT_LABEL_PASSAGES).map((p) => ({ ...p, lane: TIME_LANE } as unknown as SectionHit))
             : [];
         const timeIds = new Set(timePassages.map((p) => p.id));
         const meaningPassages = judge && anthropicKey ? turnPassages(usableTurns).filter((p) => !timeIds.has(p.id)) : [];
@@ -341,6 +352,7 @@ async function withJudge(
             timeShown: timePassages.length,
             timeSubjects,
             subjectTurnsAdded,
+            subjectLabelTurnsAdded,
             turnsReturned: turns.length,
             returned: selected.length,
             outlines: outlines.length,

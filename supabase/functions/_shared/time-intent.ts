@@ -11,10 +11,10 @@
 // Pure module: tests/unit/time-intent.test.js. The pool comes from the
 // nearest_memory_facts function; search_memories shows the judge the messages.
 
-import { JUDGE_SUBJECT_PASSAGES, JUDGE_TIME_PASSAGES } from "./section-judge.ts";
+import { JUDGE_SUBJECT_LABEL_PASSAGES, JUDGE_SUBJECT_PASSAGES, JUDGE_TIME_PASSAGES } from "./section-judge.ts";
 import { isOnSubject, readLabels, subjectsNamedIn } from "./fact-labels.ts";
 
-export { JUDGE_SUBJECT_PASSAGES, JUDGE_TIME_PASSAGES };
+export { JUDGE_SUBJECT_LABEL_PASSAGES, JUDGE_SUBJECT_PASSAGES, JUDGE_TIME_PASSAGES };
 
 export type TimeOrder = "first" | "latest";
 

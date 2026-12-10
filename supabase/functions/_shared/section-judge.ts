@@ -22,7 +22,16 @@ export const JUDGE_FACT_PASSAGES = 6;
 export const JUDGE_TIME_PASSAGES = 6;
 /** Added to those for a "first" or "latest" question that names a subject: the earliest or newest messages labelled with it. */
 export const JUDGE_SUBJECT_PASSAGES = 3;
-export const JUDGE_MAX_PASSAGES = JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_FACT_PASSAGES + JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SECTION_PASSAGES;
+/**
+ * Further messages on a named subject taken by label and date alone, with no
+ * closeness floor: the earliest for a "first" question, the newest for a
+ * "latest" one. Why: "What did I first ask about Hugging Face?" (2026-12-10);
+ * the right message is the earliest labelled Hugging Face but only 0.37 close
+ * to the question, under the 0.5 floor, so the judge never saw it. Few,
+ * because by label alone a subject's newest messages can be on any matter.
+ */
+export const JUDGE_SUBJECT_LABEL_PASSAGES = 2;
+export const JUDGE_MAX_PASSAGES = JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_FACT_PASSAGES + JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SUBJECT_LABEL_PASSAGES + JUDGE_SECTION_PASSAGES;
 export const JUDGE_PASSAGE_CHARS = 1200;
 export const JUDGE_QUERY_CHARS = 1500;
 export const JUDGE_TIMEOUT_MS = 8000;

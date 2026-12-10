@@ -3,7 +3,8 @@
  * (supabase/functions/_shared/time-intent.ts).
  */
 import { describe, it, expect } from 'vitest';
-import { timeIntent, selectTimedTurns, addSubjectTurns, SUBJECT_MARGIN, JUDGE_TIME_PASSAGES, JUDGE_SUBJECT_PASSAGES } from '../../supabase/functions/_shared/time-intent.ts';
+import { readFileSync } from 'node:fs';
+import { timeIntent, selectTimedTurns, addSubjectTurns, SUBJECT_MARGIN, JUDGE_TIME_PASSAGES, JUDGE_SUBJECT_PASSAGES, JUDGE_SUBJECT_LABEL_PASSAGES } from '../../supabase/functions/_shared/time-intent.ts';
 
 const utc = (y, m, d) => Date.UTC(y, m - 1, d);
 
@@ -202,5 +203,37 @@ describe('the subject search keeps the time search\'s closeness floor', () => {
         const sql = readFileSync('supabase/migrations/20261209010000_memory_facts_on_subjects_floor.sql', 'utf8');
         expect(sql).toMatch(/1 - \(f\.embedding <=> query_embedding\) >= match_threshold/);
         expect(sql).toMatch(/drop function if exists public\.memory_facts_on_subjects\(uuid, text\[\], boolean, integer, uuid, integer\);/);
+    });
+});
+
+describe('the earliest (or newest) messages on a subject by label alone, whatever their closeness (2026-12-10)', () => {
+    // "What did I first ask about Hugging Face?": the right message is the
+    // earliest one labelled Hugging Face, but its fact (a request for datasets
+    // of conversations with children) is 0.37 close to the question, under the
+    // 0.5 floor of the subject search, so it was never shown to the judge.
+    const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
+
+    it('a small fixed number, counted in the passages shown', async () => {
+        const judge = await import('../../supabase/functions/_shared/section-judge.ts');
+        expect(JUDGE_SUBJECT_LABEL_PASSAGES).toBe(2);
+        expect(judge.JUDGE_MAX_PASSAGES).toBe(judge.JUDGE_TURN_PASSAGES + judge.JUDGE_KEYWORD_PASSAGES + judge.JUDGE_FACT_PASSAGES + JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SUBJECT_LABEL_PASSAGES + judge.JUDGE_SECTION_PASSAGES);
+        expect(src).toContain('JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SUBJECT_LABEL_PASSAGES');
+    });
+
+    it('added after the close ones: the earliest by label leads a "first" question, and only that many are added', () => {
+        const at = (day) => new Date(Date.UTC(2025, 5, day)).toISOString();
+        const f = (id, day, similarity) => ({ turn_id: id, fact: `fact ${id}`, similarity, said_at: at(day), labels: { source: 'own' } });
+        const first = { order: 'first', from: null, to: null };
+        const close = addSubjectTurns([], [f('close-a', 10, 0.7), f('close-b', 12, 0.68)], first);
+        const out = addSubjectTurns(close, [f('far-earliest', 1, 0), f('far-second', 2, 0), f('far-third', 3, 0), f('close-a', 10, 0)], first, JUDGE_SUBJECT_LABEL_PASSAGES);
+        expect(out.map((t) => t.turn_id)).toEqual(['far-earliest', 'far-second', 'close-a', 'close-b']);
+        const latest = { order: 'latest', from: null, to: null };
+        expect(addSubjectTurns(close, [f('far-new', 28, 0), f('far-newer', 29, 0), f('far-old', 1, 0)], latest, JUDGE_SUBJECT_LABEL_PASSAGES).map((t) => t.turn_id)).toEqual(['far-newer', 'far-new', 'close-b', 'close-a']);
+    });
+
+    it('the search asks for them without a question vector, at the same time as the close ones', () => {
+        expect(src).toMatch(/subjectSearch\(true\), subjectSearch\(false\)/);
+        expect(src).toMatch(/\.\.\.\(floored \? \{ query_embedding: queryEmbedding, match_threshold: TIME_FACT_SIMILARITY \} : \{\}\)/);
+        expect(src).toContain('addSubjectTurns(picked, (byLabel ?? []) as PoolFact[], intent, JUDGE_SUBJECT_LABEL_PASSAGES)');
     });
 });
