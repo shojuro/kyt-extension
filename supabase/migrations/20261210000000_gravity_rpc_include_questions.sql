@@ -17,6 +17,11 @@
 --
 -- The argument list changes, so the old function is dropped first.
 
+-- The setting hnsw.ef_search is only known once the vector extension is loaded
+-- in this session; without this line the create fails with "permission denied
+-- to set parameter" (the same step as in 20261115060000).
+select '[1,2,3]'::extensions.vector <=> '[1,2,3]'::extensions.vector as load_vector_extension;
+
 drop function if exists public.match_messages_with_gravity(extensions.vector, double precision, integer, integer, uuid, uuid[], uuid, text, uuid, integer);
 
 create or replace function public.match_messages_with_gravity(
