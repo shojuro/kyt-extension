@@ -357,3 +357,28 @@ describe('a failed judge falls back to one call of a second model (2026-12-10)',
         expect(src).toContain('judgeFallback: asked.fallback');
     });
 });
+
+describe('stored questions reach the judge', () => {
+    // Batch 3, 2026-12-10: five of seven failures were the user's own messages
+    // marked is_question, which the whole-message search left out. Three were
+    // the closest message of all to the question asked.
+    const src = readFileSync('supabase/functions/_shared/get_relevant_memories.ts', 'utf8');
+    const sql = readFileSync('supabase/migrations/20261210000000_gravity_rpc_include_questions.sql', 'utf8');
+
+    it('the judge pool asks for them and other callers do not', () => {
+        expect(src).toMatch(/export const JUDGE_POOL = \{ size: 50, floor: 0\.5, questions: true \}/);
+        expect(src).toMatch(/pool: \{ size: number; floor: number; questions\?: boolean \} = \{ size: 50, floor: 0\.5 \}/);
+        expect(src).toMatch(/\.\.\.\(pool\.questions \? \{ p_include_questions: true \} : \{\}\)/);
+    });
+
+    it('the database function keeps them only when asked', () => {
+        expect(sql).toMatch(/p_include_questions boolean default false/i);
+        expect(sql).toMatch(/and \(p_include_questions or vc\.is_question is null or vc\.is_question = false\)/i);
+    });
+
+    it('the database function is for the server alone', () => {
+        const args = 'extensions.vector, double precision, integer, integer, uuid, uuid[], uuid, text, uuid, integer, boolean';
+        expect(sql).toContain(`revoke all on function public.match_messages_with_gravity(${args}) from public, anon, authenticated;`);
+        expect(sql).toContain(`grant execute on function public.match_messages_with_gravity(${args}) to service_role;`);
+    });
+});

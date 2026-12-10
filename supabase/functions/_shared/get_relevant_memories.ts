@@ -393,7 +393,14 @@ function applyGravityBoost(items: CandidateWithScore[]): CandidateWithScore[] {
 // question gained, several correct answers ranked lower, searches slower.
 // The three questions it was meant for already had 10 messages shown, none
 // of them the right one, so the pool was not their problem. Back to 50 / 0.5.
-export const JUDGE_POOL = { size: 50, floor: 0.5 };
+//
+// questions: stored messages marked is_question are let in. The filter was
+// built so that old attempts to recall would not come back as memories; with
+// a judge, recall attempts are removed by recall-attempts.ts and the judge
+// reads the rest. Batch 3 (2026-12-10): five of seven failures were the
+// user's own questions ("is it true that the word meritocracy…"), three of
+// them the closest message of all to what was asked.
+export const JUDGE_POOL = { size: 50, floor: 0.5, questions: true };
 
 /**
  * Perform vector search with a given embedding
@@ -409,7 +416,7 @@ async function vectorSearch(
     projectId?: string,
     // Rows read from the index, and the similarity floor. A caller that judges
     // relevance itself asks for a wider, lower pool (see JUDGE_POOL below).
-    pool: { size: number; floor: number } = { size: 50, floor: 0.5 }
+    pool: { size: number; floor: number; questions?: boolean } = { size: 50, floor: 0.5 }
 ): Promise<Candidate[]> {
     const { data, error } = await supabase
         .rpc("match_messages_with_gravity", {
@@ -422,6 +429,7 @@ async function vectorSearch(
             p_profile_id: profileId,
             p_project_id: projectId || null,
             p_candidate_pool: pool.size,
+            ...(pool.questions ? { p_include_questions: true } : {}),
         });
 
     if (error) {
