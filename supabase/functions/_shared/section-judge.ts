@@ -33,10 +33,12 @@ export const JUDGE_TIMEOUT_MS = 8000;
  * same input once per search: the right message was kept by Haiku in 21 of
  * 60 answers, by Sonnet in 60 of 60 and by Opus in 60 of 60, all three in
  * about 1 to 1.5 s. Sonnet and Opus gave nearly the same answer every run, so
- * one call is enough for them. Now under measurement on the whole set: Opus
- * alone. Before the trial this was two calls to claude-haiku-5-5.
+ * one call is enough for them. Whole working set, Opus alone: 98 of 99 (two
+ * Haiku calls: 97), no errors, about 1.6 s a call, about $0.028 a search.
+ * Now under measurement on the whole set: Sonnet alone. Before the trial
+ * this was two calls to claude-haiku-5-5.
  */
-export const JUDGE_MODELS: string[] = ["claude-opus-5-5"];
+export const JUDGE_MODELS: string[] = ["claude-sonnet-5-5"];
 export const JUDGE_MAX_TOKENS = 160;
 /**
  * Passages the judge may keep. On identical input at temperature 0 it kept 29
