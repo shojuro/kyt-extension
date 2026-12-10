@@ -231,7 +231,7 @@ describe('the judge is asked twice and the two answers are merged (2026-12-09: i
 
     it('the search makes both calls at once and merges them', () => {
         const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
-        expect(src).toMatch(/Promise\.allSettled\(JUDGE_MODELS\.map\(askJudge\)\)/);
+        expect(src).toContain('askJudges(askJudge)');
         expect(src).toContain('mergeJudgements(');
     });
 });
@@ -300,8 +300,60 @@ describe('each judge call names its model (2026-12-10)', () => {
     it('the search passes the model to the call and logs answers per model', () => {
         const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
         expect(src).toMatch(/operation: "section_judge", model \}/);
-        expect(src).toContain('judgeModels: JUDGE_MODELS');
+        expect(src).toContain('judgeModels: asked.fallback ? [...JUDGE_MODELS, asked.fallback] : JUDGE_MODELS');
         const client = readFileSync('supabase/functions/_shared/anthropic-client.ts', 'utf8');
         expect(client).toContain('model: options.model');
+    });
+});
+
+describe('a failed judge falls back to one call of a second model (2026-12-10)', () => {
+    const j = (relevant) => ({ relevant, whole: [] });
+
+    it('the main judge answering means the fallback is never asked', async () => {
+        const { askJudges } = await import('../../supabase/functions/_shared/section-judge.ts');
+        const calls = [];
+        const out = await askJudges(async (model) => { calls.push(model); return j([1]); }, ['main'], 'spare');
+        expect(calls).toEqual(['main']);
+        expect(out).toEqual({ answers: [j([1])], errors: [null], fallback: null });
+    });
+
+    it('an error from the main judge asks the fallback once, with its own shorter time limit', async () => {
+        const { askJudges, JUDGE_TIMEOUT_MS, JUDGE_FALLBACK_TIMEOUT_MS } = await import('../../supabase/functions/_shared/section-judge.ts');
+        expect(JUDGE_FALLBACK_TIMEOUT_MS).toBeLessThan(JUDGE_TIMEOUT_MS);
+        const calls = [];
+        const out = await askJudges(async (model, call, timeoutMs) => {
+            calls.push([model, call, timeoutMs]);
+            if (model === 'main') throw new Error('timed out');
+            return j([2, 1]);
+        }, ['main'], 'spare');
+        expect(calls).toEqual([['main', 0, JUDGE_TIMEOUT_MS], ['spare', 1, JUDGE_FALLBACK_TIMEOUT_MS]]);
+        expect(out.answers).toEqual([null, j([2, 1])]);
+        expect(out.errors).toEqual(['timed out', null]);
+        expect(out.fallback).toBe('spare');
+    });
+
+    it('a reply that could not be read (null) also asks the fallback', async () => {
+        const { askJudges } = await import('../../supabase/functions/_shared/section-judge.ts');
+        const out = await askJudges(async (model) => model === 'main' ? null : j([3]), ['main'], 'spare');
+        expect(out.answers).toEqual([null, j([3])]);
+        expect(out.fallback).toBe('spare');
+    });
+
+    it('both failing leaves no answer and both errors on record', async () => {
+        const { askJudges } = await import('../../supabase/functions/_shared/section-judge.ts');
+        const out = await askJudges(async (model) => { throw new Error(model + ' down'); }, ['main'], 'spare');
+        expect(out.answers).toEqual([null, null]);
+        expect(out.errors).toEqual(['main down', 'spare down']);
+    });
+
+    it('the fallback is Haiku, has a request profile, and the search throws only when nothing answered', async () => {
+        const { JUDGE_FALLBACK_MODEL, JUDGE_MODELS } = await import('../../supabase/functions/_shared/section-judge.ts');
+        const { buildMessagesBody } = await import('../../supabase/functions/_shared/anthropic-model.ts');
+        expect(JUDGE_FALLBACK_MODEL).toBe('claude-haiku-5-5');
+        expect(JUDGE_MODELS).not.toContain(JUDGE_FALLBACK_MODEL);
+        expect(() => buildMessagesBody({ systemPrompt: 's', userPrompt: 'u', maxTokens: 160, json: true, model: JUDGE_FALLBACK_MODEL })).not.toThrow();
+        const src = readFileSync('supabase/functions/search_memories/index.ts', 'utf8');
+        expect(src).toMatch(/if \(answers\.every\(\(a\) => !a\)\) throw new Error\(/);
+        expect(src).toContain('judgeFallback: asked.fallback');
     });
 });

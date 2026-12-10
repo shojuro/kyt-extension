@@ -32,9 +32,9 @@ import {
     judgedTurnResults,
     JUDGE_MAX_TOKENS,
     JUDGE_MODELS,
+    askJudges,
     JUDGE_RULE,
     JUDGE_SYSTEM_PROMPT,
-    JUDGE_TIMEOUT_MS,
     parseJudgeReply,
     mergeJudgements,
     orderByTime,
@@ -262,21 +262,22 @@ async function withJudge(
                 const judgeStarted = Date.now();
                 const judgePrompt = buildJudgePrompt(query, passages);
                 const judgeMs: (number | null)[] = JUDGE_MODELS.map(() => null);
-                const askJudge = async (model: string, call: number) => {
+                const askJudge = async (model: string, call: number, timeoutMs: number) => {
+                    judgeMs[call] = null;
                     const reply = await anthropic.generateJsonCompletion(
                         JUDGE_SYSTEM_PROMPT,
                         judgePrompt,
-                        { maxTokens: JUDGE_MAX_TOKENS, maxRetries: 0, timeoutMs: JUDGE_TIMEOUT_MS, operation: "section_judge", model },
+                        { maxTokens: JUDGE_MAX_TOKENS, maxRetries: 0, timeoutMs, operation: "section_judge", model },
                         requestId,
                     );
                     judgeMs[call] = Date.now() - judgeStarted;
                     return parseJudgeReply(reply, passages.length);
                 };
-                // Several calls at once: the judge answers identical input
-                // differently from call to call (see mergeJudgements).
-                const settled = await Promise.allSettled(JUDGE_MODELS.map(askJudge));
-                const answers = settled.map((r) => r.status === "fulfilled" ? r.value : null);
-                if (answers.every((a) => !a)) throw (settled[0] as PromiseRejectedResult).reason;
+                // Every listed model at once (answers are merged, see
+                // mergeJudgements); if none answers, the fallback model once.
+                const asked = await askJudges(askJudge);
+                const answers = asked.answers;
+                if (answers.every((a) => !a)) throw new Error(asked.errors.find((e) => e) ?? "the judge gave no readable answer");
                 rerankMs = Date.now() - judgeStarted;
                 // First/latest questions: the judge picks, the dates order.
                 const judgement = orderByTime(mergeJudgements(...answers), passages, intent?.order);
@@ -295,9 +296,10 @@ async function withJudge(
                     keywordTerms: terms,
                     relevant: judgement.relevant.map((i) => i + 1),
                     answers: answers.map((j) => j ? j.relevant.map((i) => i + 1) : null),
-                    judgeModels: JUDGE_MODELS,
+                    judgeModels: asked.fallback ? [...JUDGE_MODELS, asked.fallback] : JUDGE_MODELS,
+                    judgeFallback: asked.fallback,
                     judgeMs,
-                    judgeErrors: settled.map((r) => r.status === "rejected" ? String((r.reason as Error)?.message ?? r.reason).slice(0, 120) : null),
+                    judgeErrors: asked.errors,
                     whole: judgement.whole.map((i) => i + 1),
                 });
             } catch (e) {

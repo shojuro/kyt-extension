@@ -42,6 +42,15 @@ export const JUDGE_TIMEOUT_MS = 8000;
  * claude-haiku-5-5.
  */
 export const JUDGE_MODELS: string[] = ["claude-opus-5-5"];
+/**
+ * Asked once, and only when no model above gave a usable answer (error,
+ * time-out, refusal or an unreadable reply), so a failed judge still gets a
+ * judged result instead of raw scores. It costs nothing unless that happens.
+ * Its time limit is short: the main judge may already have used its full 8 s
+ * and the whole search must stay inside the edge function's limit.
+ */
+export const JUDGE_FALLBACK_MODEL = "claude-haiku-5-5";
+export const JUDGE_FALLBACK_TIMEOUT_MS = 4000;
 export const JUDGE_MAX_TOKENS = 160;
 /**
  * Passages the judge may keep. On identical input at temperature 0 it kept 29
@@ -265,4 +274,29 @@ export function applyJudgement(hits: SectionHit[], judgement: Judgement): Sectio
         out.push({ ...hit, similarity: base - rank * 0.001 });
     });
     return out;
+}
+
+/**
+ * Ask every model in `models` at once; if none gives an answer, ask
+ * `fallback` once. `ask` returns the judgement, null for an unreadable reply,
+ * or throws. The fallback's answer and error are appended after the others.
+ */
+export async function askJudges<T>(
+    ask: (model: string, call: number, timeoutMs: number) => Promise<T | null>,
+    models: string[] = JUDGE_MODELS,
+    fallback: string | null = JUDGE_FALLBACK_MODEL,
+): Promise<{ answers: (T | null)[]; errors: (string | null)[]; fallback: string | null }> {
+    const reason = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 120);
+    const settled = await Promise.allSettled(models.map((m, i) => ask(m, i, JUDGE_TIMEOUT_MS)));
+    const answers = settled.map((r) => r.status === "fulfilled" ? r.value : null);
+    const errors = settled.map((r) => r.status === "rejected" ? reason(r.reason) : null);
+    if (!fallback || answers.some((a) => a)) return { answers, errors, fallback: null };
+    try {
+        answers.push(await ask(fallback, models.length, JUDGE_FALLBACK_TIMEOUT_MS));
+        errors.push(null);
+    } catch (e) {
+        answers.push(null);
+        errors.push(reason(e));
+    }
+    return { answers, errors, fallback };
 }
