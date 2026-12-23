@@ -121,6 +121,9 @@ async function withJudge(
                 p_terms: terms,
                 p_limit: KEYWORD_TURN_CANDIDATES,
                 p_project_id: projectId || null,
+                // The user's own message may be flagged as a question and still
+                // hold the answer; the judge decides (20261223030000).
+                p_include_questions: true,
             });
             if (error) {
                 Logger.warn("Keyword search failed (search continues)", { requestId, error: error.message });
