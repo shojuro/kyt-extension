@@ -20,6 +20,7 @@ import { queryVector, QUERY_VECTOR_TTL_DAYS, type QueryVectorStore } from "./que
 import { EMBEDDING_MODEL } from "./embedding-provider.ts";
 import { mergeHydeAndRawResults, fallbackToRawResults, reciprocalRankFusion } from "./rrf.ts";
 import { applyQualityPenalties } from "./quality-penalties.ts";
+import { shortPrompts, type ShortPrompt } from "./reply-lane.ts";
 import { deduplicateByContent, applyServerMMR, applyKeywordBoost as applyPostMMRKeywordBoost } from "./mmr.ts";
 
 type Candidate = {
@@ -56,7 +57,7 @@ export interface SearchOptions {
     _diagnostics?: Record<string, any>;  // Mutable output bag for pipeline stage diagnostics
     // Receives the query embedding, so the caller can reuse it; and, when
     // wantJudgeCandidates is set, the fast path's candidates before the score cut.
-    _capture?: { queryEmbedding?: number[]; wantJudgeCandidates?: boolean; judgeCandidates?: any[] };
+    _capture?: { queryEmbedding?: number[]; wantJudgeCandidates?: boolean; judgeCandidates?: any[]; shortPrompts?: ShortPrompt[] };
 }
 
 // ========================================================================
@@ -1238,6 +1239,10 @@ export async function getRelevantMemories(
         // Candidates that survived the hard filters (bare questions, polluted
         // items), for a caller that judges relevance itself.
         if (options._capture?.wantJudgeCandidates) options._capture.judgeCandidates = [...penalized];
+        // The user's own short messages the search met, before the filters
+        // above drop the bare questions among them: the judge is shown the
+        // replies that followed (see reply-lane.ts).
+        if (options._capture?.wantJudgeCandidates) options._capture.shortPrompts = shortPrompts(fastCandidates, query);
 
         // ── Gap 4: Structured decision entity lookup for technical queries ──
         // Decision entities have exact values (e.g., "connection pool = 20") that

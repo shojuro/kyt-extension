@@ -216,7 +216,7 @@ describe('the earliest (or newest) messages on a subject by label alone, whateve
     it('a small fixed number, counted in the passages shown', async () => {
         const judge = await import('../../supabase/functions/_shared/section-judge.ts');
         expect(JUDGE_SUBJECT_LABEL_PASSAGES).toBe(2);
-        expect(judge.JUDGE_MAX_PASSAGES).toBe(judge.JUDGE_TURN_PASSAGES + judge.JUDGE_KEYWORD_PASSAGES + judge.JUDGE_FACT_PASSAGES + JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SUBJECT_LABEL_PASSAGES + judge.JUDGE_SECTION_PASSAGES);
+        expect(judge.JUDGE_MAX_PASSAGES).toBe(judge.JUDGE_TURN_PASSAGES + judge.JUDGE_KEYWORD_PASSAGES + judge.JUDGE_FACT_PASSAGES + JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SUBJECT_LABEL_PASSAGES + judge.JUDGE_REPLY_PASSAGES + judge.JUDGE_SECTION_PASSAGES);
         expect(src).toContain('JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SUBJECT_LABEL_PASSAGES');
     });
 

@@ -20,6 +20,7 @@ import { resolveUserId } from "../_shared/auth-helpers.ts";
 import { cleanResults } from "../_shared/result-cleanup.ts";
 import { isEchoOfQuery } from "../_shared/injected-context.ts";
 import { isRecallAttempt } from "../_shared/recall-attempts.ts";
+import { REPLY_LANE, replyPassages, replyTurnCandidates, type ReplyRow, type ShortPrompt } from "../_shared/reply-lane.ts";
 import { KEYWORD_LANE, KEYWORD_TURN_CANDIDATES, keywordPassages, keywordTerms } from "../_shared/keyword-lane.ts";
 import { FACT_CANDIDATES, FACT_CANDIDATE_SIMILARITY, FACT_LANE, factPassages, factTurnCandidates, type FactHit } from "../_shared/memory-facts.ts";
 import { saidAtByTurn, turnIdOf, withSaidAt } from "../_shared/said-at.ts";
@@ -76,6 +77,7 @@ async function withJudge(
     projectId: string | undefined,
     requestId: string,
     judge: boolean,
+    prompts: ShortPrompt[] = [],
 ): Promise<any[]> {
     try {
         let sectionCandidates: SectionHit[] = [];
@@ -143,6 +145,24 @@ async function withJudge(
                 const cleaned = cleanResults(factTurnCandidates((data ?? []) as FactHit[]) as any[], query) as TurnCandidate[];
                 factTurns = cleaned.filter((c) => !isRecallAttempt(c, query));
                 recallAttemptsDropped += cleaned.length - factTurns.length;
+            }
+        }
+
+        // Reply lane: the replies that followed the user's own short messages
+        // the search met (see _shared/reply-lane.ts). The judge sees the reply.
+        let replyTurns: TurnCandidate[] = [];
+        if (judgeTurns && anthropicKey && prompts.length > 0) {
+            const { data, error } = await admin.rpc("replies_to_turns", {
+                p_user_id: userId,
+                p_turn_ids: prompts.map((p) => p.id),
+                p_project_id: projectId || null,
+            });
+            if (error) {
+                Logger.warn("Reply search failed (search continues)", { requestId, error: error.message });
+            } else {
+                const cleaned = cleanResults(replyTurnCandidates((data ?? []) as ReplyRow[], prompts) as any[], query) as TurnCandidate[];
+                replyTurns = cleaned.filter((c) => !isRecallAttempt(c, query));
+                recallAttemptsDropped += cleaned.length - replyTurns.length;
             }
         }
 
@@ -224,7 +244,7 @@ async function withJudge(
         // imported history is stored long after (see _shared/said-at.ts).
         if (judge && anthropicKey) {
             const ids = [...new Set(
-                [...usableTurns, ...keywordTurns, ...factTurns, ...timeTurns, ...sectionCandidates]
+                [...usableTurns, ...keywordTurns, ...factTurns, ...replyTurns, ...timeTurns, ...sectionCandidates]
                     .map((item) => turnIdOf(item as any))
                     .filter((id): id is string => typeof id === "string"),
             )];
@@ -241,6 +261,7 @@ async function withJudge(
                     usableTurns = withSaidAt(usableTurns as any[], saidAt) as TurnCandidate[];
                     keywordTurns = withSaidAt(keywordTurns as any[], saidAt) as TurnCandidate[];
                     factTurns = withSaidAt(factTurns as any[], saidAt) as TurnCandidate[];
+                    replyTurns = withSaidAt(replyTurns as any[], saidAt) as TurnCandidate[];
                     timeTurns = withSaidAt(timeTurns as any[], saidAt) as TurnCandidate[];
                     sectionCandidates = withSaidAt(sectionCandidates as any[], saidAt) as SectionHit[];
                 }
@@ -258,8 +279,11 @@ async function withJudge(
         const statedPassages = judge && anthropicKey
             ? factPassages(factTurns, [...timePassages, ...meaningPassages, ...wordPassages].map((p) => p.id))
             : [];
+        const answerPassages = judge && anthropicKey
+            ? replyPassages(replyTurns, [...timePassages, ...meaningPassages, ...wordPassages, ...statedPassages].map((p) => p.id))
+            : [];
         const passages = judge && anthropicKey
-            ? [...timePassages, ...meaningPassages, ...wordPassages, ...statedPassages, ...sectionCandidates.slice(0, JUDGE_SECTION_PASSAGES)]
+            ? [...timePassages, ...meaningPassages, ...wordPassages, ...statedPassages, ...answerPassages, ...sectionCandidates.slice(0, JUDGE_SECTION_PASSAGES)]
             : [];
 
         let sectionHits = sectionCandidates;
@@ -296,13 +320,13 @@ async function withJudge(
                 sectionHits = kept.filter((p) => (p.kind as string) !== TURN_KIND);
                 // Structured decisions (technical questions) are exact facts added
                 // by the turn search, not judged passages: keep them.
-                if (judgeTurns) turns = [...turnResults.filter((r) => r?.platform === "decision_entity"), ...judgedTurnResults(kept, [...timeTurns, ...usableTurns, ...keywordTurns, ...factTurns])];
+                if (judgeTurns) turns = [...turnResults.filter((r) => r?.platform === "decision_entity"), ...judgedTurnResults(kept, [...timeTurns, ...usableTurns, ...keywordTurns, ...factTurns, ...replyTurns])];
                 rule = JUDGE_RULE;
                 scoredBy = "judge";
                 Logger.info("Judge", {
                     requestId,
                     ms: rerankMs,
-                    shown: passages.map((p, i) => `${i + 1}:${(p as any).lane === KEYWORD_LANE ? "word" : (p as any).lane === FACT_LANE ? "fact" : (p as any).lane === TIME_LANE ? "time" : p.kind}:${Number(p.similarity).toFixed(2)}:${String(p.heading ?? "").slice(0, 40)}`),
+                    shown: passages.map((p, i) => `${i + 1}:${(p as any).lane === KEYWORD_LANE ? "word" : (p as any).lane === FACT_LANE ? "fact" : (p as any).lane === REPLY_LANE ? "reply" : (p as any).lane === TIME_LANE ? "time" : p.kind}:${Number(p.similarity).toFixed(2)}:${String(p.heading ?? "").slice(0, 40)}`),
                     shownIds: passages.map((p) => String(p.turn_id ?? p.id).slice(0, 8)),
                     keywordTerms: terms,
                     relevant: judgement.relevant.map((i) => i + 1),
@@ -523,7 +547,7 @@ serve(async (req) => {
         const pipelineDiag: Record<string, any> = {};
         options._diagnostics = pipelineDiag;
         const judgeResults = body?.judgeSections !== false;
-        const capture: { queryEmbedding?: number[]; wantJudgeCandidates?: boolean; judgeCandidates?: any[] } = { wantJudgeCandidates: judgeResults && fast === true };
+        const capture: { queryEmbedding?: number[]; wantJudgeCandidates?: boolean; judgeCandidates?: any[]; shortPrompts?: ShortPrompt[] } = { wantJudgeCandidates: judgeResults && fast === true };
         options._capture = capture;
         const [turnResults, cards] = await Promise.all([
             getRelevantMemories(query, userId, options, requestId, profileId, projectId || undefined),
@@ -531,7 +555,7 @@ serve(async (req) => {
         ]);
         // Cards first: a question that names a thing gets the short record of
         // what that thing is ahead of the supporting turns.
-        const withParts = await withJudge(supabaseAdmin, userId, capture.queryEmbedding, query, turnResults, capture.judgeCandidates, projectId || undefined, requestId, judgeResults);
+        const withParts = await withJudge(supabaseAdmin, userId, capture.queryEmbedding, query, turnResults, capture.judgeCandidates, projectId || undefined, requestId, judgeResults, capture.shortPrompts ?? []);
         const results = [...cards, ...cleanResults(withParts, query)];
 
         Logger.info("Search completed", {
