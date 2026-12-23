@@ -366,8 +366,8 @@ describe('stored questions reach the judge', () => {
     const sql = readFileSync('supabase/migrations/20261210000000_gravity_rpc_include_questions.sql', 'utf8');
 
     it('the judge pool asks for them and other callers do not', () => {
-        expect(src).toMatch(/export const JUDGE_POOL = \{ size: 50, floor: 0\.5, questions: true \}/);
-        expect(src).toMatch(/pool: \{ size: number; floor: number; questions\?: boolean \} = \{ size: 50, floor: 0\.5 \}/);
+        expect(src).toMatch(/export const JUDGE_POOL = \{ size: 50, floor: 0\.5, questions: true, exact: true \}/);
+        expect(src).toMatch(/pool: \{ size: number; floor: number; questions\?: boolean; exact\?: boolean \} = \{ size: 50, floor: 0\.5 \}/);
         expect(src).toMatch(/\.\.\.\(pool\.questions \? \{ p_include_questions: true \} : \{\}\)/);
     });
 
@@ -380,5 +380,42 @@ describe('stored questions reach the judge', () => {
         const args = 'extensions.vector, double precision, integer, integer, uuid, uuid[], uuid, text, uuid, integer, boolean';
         expect(sql).toContain(`revoke all on function public.match_messages_with_gravity(${args}) from public, anon, authenticated;`);
         expect(sql).toContain(`grant execute on function public.match_messages_with_gravity(${args}) to service_role;`);
+    });
+});
+
+describe('the judge pool is read exactly, not from the index', () => {
+    // 2026-12-23: for "How did you explain standard error to me?" the closest
+    // searchable message of all (the user's own 'What is "stderr"?', 0.654) was
+    // not among the 50 the index returned, at ef_search 200. Compared with an
+    // exact search over the 153 recall questions, the index lost one of the ten
+    // closest messages for four questions and the closest of all for two.
+    const src = readFileSync('supabase/functions/_shared/get_relevant_memories.ts', 'utf8');
+    const sql = readFileSync('supabase/migrations/20261223010000_gravity_rpc_exact.sql', 'utf8');
+    const squash = (text) => text.replace(/\s+/g, ' ');
+
+    it('the judge pool asks for it and other callers do not', () => {
+        expect(src).toMatch(/\.\.\.\(pool\.exact \? \{ p_exact: true \} : \{\}\)/);
+        expect(sql).toMatch(/p_exact boolean default false/i);
+    });
+
+    it('one branch reads the index, the other compares every message', () => {
+        const flat = squash(sql);
+        expect(flat).toMatch(/WHERE NOT p_exact AND ct\.user_id = p_user_id .*? ORDER BY ct\.embedding <=> query_embedding LIMIT p_candidate_pool/);
+        expect(flat).toMatch(/WHERE p_exact AND ct\.user_id = p_user_id .*? ORDER BY \(ct\.embedding <=> query_embedding\) \+ 0 LIMIT p_candidate_pool/);
+    });
+
+    it('both branches keep the same messages out', () => {
+        const gates = squash(sql).match(/AND ct\.embedding IS NOT NULL AND \(ct\.deflection IS NULL OR ct\.deflection < 0\.70\) AND \(ct\.exclude_from_search IS NULL OR ct\.exclude_from_search = FALSE\) AND \(ct\.is_injection IS NULL OR ct\.is_injection = FALSE\) AND is_vault_excluded\(p_project_id, ct\.project_id\)/g);
+        expect(gates).toHaveLength(2);
+        expect(sql).toMatch(/and \(p_include_questions or vc\.is_question is null or vc\.is_question = false\)/i);
+    });
+
+    it('replaces the earlier function and stays for the server alone', () => {
+        const old = 'extensions.vector, double precision, integer, integer, uuid, uuid[], uuid, text, uuid, integer, boolean';
+        expect(sql).toContain(`drop function if exists public.match_messages_with_gravity(${old});`);
+        expect(sql).toContain(`revoke all on function public.match_messages_with_gravity(${old}, boolean) from public, anon, authenticated;`);
+        expect(sql).toContain(`grant execute on function public.match_messages_with_gravity(${old}, boolean) to service_role;`);
+        expect(sql.indexOf('as load_vector_extension')).toBeGreaterThan(-1);
+        expect(sql.indexOf('as load_vector_extension')).toBeLessThan(sql.indexOf('create or replace function'));
     });
 });

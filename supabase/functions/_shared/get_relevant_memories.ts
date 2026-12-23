@@ -401,7 +401,9 @@ function applyGravityBoost(items: CandidateWithScore[]): CandidateWithScore[] {
 // reads the rest. Batch 3 (2026-12-10): five of seven failures were the
 // user's own questions ("is it true that the word meritocracy…"), three of
 // them the closest message of all to what was asked.
-export const JUDGE_POOL = { size: 50, floor: 0.5, questions: true };
+// Exact (2026-12-23): the index is approximate, and for one recall question it
+// left out the closest message of all; four of 153 lost one of their ten closest.
+export const JUDGE_POOL = { size: 50, floor: 0.5, questions: true, exact: true };
 
 /**
  * Perform vector search with a given embedding
@@ -417,7 +419,7 @@ async function vectorSearch(
     projectId?: string,
     // Rows read from the index, and the similarity floor. A caller that judges
     // relevance itself asks for a wider, lower pool (see JUDGE_POOL below).
-    pool: { size: number; floor: number; questions?: boolean } = { size: 50, floor: 0.5 }
+    pool: { size: number; floor: number; questions?: boolean; exact?: boolean } = { size: 50, floor: 0.5 }
 ): Promise<Candidate[]> {
     const { data, error } = await supabase
         .rpc("match_messages_with_gravity", {
@@ -431,6 +433,7 @@ async function vectorSearch(
             p_project_id: projectId || null,
             p_candidate_pool: pool.size,
             ...(pool.questions ? { p_include_questions: true } : {}),
+            ...(pool.exact ? { p_exact: true } : {}),
         });
 
     if (error) {
