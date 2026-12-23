@@ -88,6 +88,9 @@ async function withJudge(
                 match_threshold: SECTION_CANDIDATE_SIMILARITY,
                 match_count: SECTION_CANDIDATES,
                 p_project_id: projectId || null,
+                // The judge reads these, so compare every section rather than
+                // trust the approximate index (20261223020000).
+                ...(judge ? { p_exact: true } : {}),
             });
             if (error) {
                 Logger.warn("Section search failed (search continues)", { requestId, error: error.message });
