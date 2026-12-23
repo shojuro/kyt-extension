@@ -104,6 +104,11 @@ const speakerOf = (hit: Pick<SectionHit, "speakers">): string => {
     return "from a conversation";
 };
 
+// Half of a two-part character (an emoji cut by a length limit, or stored that
+// way). A request holding one is refused as invalid JSON (2026-12-23).
+const HALF_CHARACTER_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+const sendable = (text: string): string => text.replace(HALF_CHARACTER_RE, "");
+
 /** The user prompt: the new message, then the numbered passages. */
 export function buildJudgePrompt(query: string, hits: SectionHit[]): string {
     const passages = hits.slice(0, JUDGE_MAX_PASSAGES).map((hit, i) => {
@@ -114,7 +119,7 @@ export function buildJudgePrompt(query: string, hits: SectionHit[]): string {
         const cut = (hit.kind as string) === TURN_KIND && full.length > JUDGE_PASSAGE_CHARS ? " [message continues]" : "";
         return `[${i + 1}] (${speakerOf(hit)}${date ? `, ${date}` : ""})${heading ? ` ${heading}` : ""}\n${text}${cut}`;
     });
-    return `NEW MESSAGE:\n${String(query ?? "").slice(0, JUDGE_QUERY_CHARS)}\n\nPASSAGES:\n\n${passages.join("\n\n")}`;
+    return sendable(`NEW MESSAGE:\n${String(query ?? "").slice(0, JUDGE_QUERY_CHARS)}\n\nPASSAGES:\n\n${passages.join("\n\n")}`);
 }
 
 /** `kind` of a passage that is a whole stored message, not a section. */

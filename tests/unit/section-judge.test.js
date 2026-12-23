@@ -419,3 +419,27 @@ describe('the judge pool is read exactly, not from the index', () => {
         expect(sql.indexOf('as load_vector_extension')).toBeLessThan(sql.indexOf('create or replace function'));
     });
 });
+
+describe('the judge prompt is always sendable text', () => {
+    // 2026-12-23: "Judge failed (using scores)", Anthropic 400 "request body is
+    // not valid JSON", on the same recall question in two runs. Cutting a
+    // passage at a fixed length can split an emoji and leave half of it.
+    const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    const passage = (content, heading = '') => ({ id: 'a', turn_id: 'a', kind: 'turn', section_index: 0, heading, content, similarity: 0.6, speakers: ['user'], created_at: '2026-01-01' });
+
+    it('a passage cut through an emoji leaves no half character', () => {
+        const content = 'x'.repeat(JUDGE_PASSAGE_CHARS - 1) + '\u{1F989} and more';
+        expect(LONE.test(content.slice(0, JUDGE_PASSAGE_CHARS))).toBe(true);
+        const prompt = buildJudgePrompt('what about the owl folder?', [passage(content)]);
+        expect(LONE.test(prompt)).toBe(false);
+        expect(prompt).toContain('x'.repeat(JUDGE_PASSAGE_CHARS - 1) + ' [message continues]');
+    });
+
+    it('half characters already in a heading, a passage or the question are removed, whole ones kept', () => {
+        const prompt = buildJudgePrompt('owl \uD83E here \u{1F989}', [passage('stored \uDD89 badly', 'Label \uD83E')]);
+        expect(LONE.test(prompt)).toBe(false);
+        expect(prompt).toContain('owl  here \u{1F989}');
+        expect(prompt).toContain('stored  badly');
+    });
+});
+
