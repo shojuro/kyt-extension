@@ -95,3 +95,27 @@ describe('an earlier asking of the same recall question', () => {
     expect(isRepeatOfRecallQuestion('How tall is the Eiffel Tower in metres today?', 'How tall is the Eiffel Tower in metres today?')).toBe(false);
   });
 });
+
+describe('asking one assistant about a talk with another', () => {
+  // 2026-12-23: once the keyword search could return messages flagged as
+  // questions, two copies of this request took the places of the reply that
+  // holds the answer ("harvard-article" in the recall set).
+  it('is an attempt to recall, not a memory', () => {
+    for (const q of [
+      'ChatGpt and I were talking abuot the harvard study, can you summarize that conversation?',
+      'Claude and I were discussing my backup plan yesterday. What did it recommend?',
+      'Gemini and I have been talking about the trip, can you pick up where that left off?',
+    ]) {
+      expect(isRecallQuestion(q), q).toBe(true);
+      expect(isRecallAttempt({ content: q, speakers: ['user'] }), q).toBe(true);
+    }
+  });
+
+  it('keeps a statement that sets up a new request', () => {
+    for (const q of [
+      'We were talking about the move to integrate the payment system. You also brought up the second narrative. Tell continue with that.',
+      'ChatGPT and I disagree about this plan, and here is why I think it is wrong.',
+      'My brother and I were talking about the house. Should we sell it?',
+    ]) expect(isRecallQuestion(q), q).toBe(false);
+  });
+});

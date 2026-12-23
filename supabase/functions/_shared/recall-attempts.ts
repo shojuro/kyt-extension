@@ -19,6 +19,9 @@ const RECALL_QUESTION_RES: RegExp[] = [
     /\b(?:do|did|can) you (?:still )?(?:remember|recall)\b/i,
     /\b(?:did|didn['’]?t) (?:you|we) (?:tell|say|talk|discuss|mention)\b/i,
     /\b(?:we|you and i) (?:were|was) (?:just )?(?:talking|discussing|chatting)\b[\s\S]{0,300}\?/i,
+    // Asked of one assistant about a talk with another: "ChatGPT and I were
+    // talking about the study, can you summarize that conversation?".
+    /\b(?:chat ?gpt|gpt|claude|gemini|grok|copilot|perplexity|deepseek) and i (?:were|was|have been|['’]ve been) (?:just )?(?:talking|discussing|chatting)\b[\s\S]{0,300}\?/i,
     /\bwe(?:['’]ve| have)? (?:been )?(?:talking|talked|discussed|spoken|spoke) (?:about|of)\b[\s\S]{0,300}\?/i,
     /\bwe had (?:a|that) (?:conversation|discussion|chat)\b[\s\S]{0,300}\?/i,
     /\b(?:that|the|those) [\s\S]{0,60}\byou (?:told|gave|said|mentioned|described|explained|listed)\b[\s\S]{0,200}\?/i,

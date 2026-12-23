@@ -54,3 +54,16 @@ describe('the keyword search and stored questions', () => {
         expect(sql).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
     });
 });
+
+describe('rows asked of the keyword search', () => {
+    // Recall attempts are dropped in code after the search returns, so they
+    // must not use up the rows: with 10 rows, two such messages pushed the
+    // answer of "harvard-article" out. 20 is the most the function returns.
+    it('asks for the most the function returns, and still shows six', async () => {
+        const lane = await import('../../supabase/functions/_shared/keyword-lane.ts');
+        const judge = await import('../../supabase/functions/_shared/section-judge.ts');
+        expect(lane.KEYWORD_TURN_CANDIDATES).toBe(20);
+        expect(judge.JUDGE_KEYWORD_PASSAGES).toBe(6);
+        expect(squash(sql)).toMatch(/limit least\(greatest\(p_limit, 1\), 20\)/);
+    });
+});

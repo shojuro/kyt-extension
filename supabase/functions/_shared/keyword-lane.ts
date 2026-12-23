@@ -13,8 +13,12 @@ import { JUDGE_KEYWORD_PASSAGES, TURN_KIND, type TurnCandidate } from "./section
 
 /** Terms sent to the keyword search at most. */
 export const MAX_KEYWORD_TERMS = 8;
-/** Rows asked of the keyword search. */
-export const KEYWORD_TURN_CANDIDATES = 10;
+/**
+ * Rows asked of the keyword search: the most it returns. Attempts to recall
+ * are dropped after it returns, and must not use up the rows the judge is
+ * shown (JUDGE_KEYWORD_PASSAGES).
+ */
+export const KEYWORD_TURN_CANDIDATES = 20;
 /** Marks a passage the keyword search found (logs only). */
 export const KEYWORD_LANE = "keyword";
 
