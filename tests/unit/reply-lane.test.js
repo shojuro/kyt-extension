@@ -13,7 +13,7 @@ import {
   REPLY_LANE, SHORT_PROMPT_CHARS, REPLY_PROMPTS, MAX_REPLY_GAP_MS,
 } from '../../supabase/functions/_shared/reply-lane.ts';
 import {
-  JUDGE_REPLY_PASSAGES, JUDGE_MAX_PASSAGES, JUDGE_TURN_PASSAGES, JUDGE_KEYWORD_PASSAGES, JUDGE_FACT_PASSAGES,
+  JUDGE_REPLY_PASSAGES, JUDGE_MAX_PASSAGES, JUDGE_TURN_PASSAGES, JUDGE_KEYWORD_PASSAGES, JUDGE_FACT_PASSAGES, JUDGE_FACT_WORD_PASSAGES,
   JUDGE_TIME_PASSAGES, JUDGE_SUBJECT_PASSAGES, JUDGE_SUBJECT_LABEL_PASSAGES, JUDGE_SECTION_PASSAGES,
   TURN_KIND, buildJudgePrompt, judgedTurnResults,
 } from '../../supabase/functions/_shared/section-judge.ts';
@@ -114,7 +114,7 @@ describe('replyPassages', () => {
 describe('the judge has room for replies', () => {
   it('counts them in the most passages shown', () => {
     expect(JUDGE_REPLY_PASSAGES).toBeGreaterThan(0);
-    expect(JUDGE_MAX_PASSAGES).toBe(JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_FACT_PASSAGES + JUDGE_TIME_PASSAGES
+    expect(JUDGE_MAX_PASSAGES).toBe(JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_FACT_PASSAGES + JUDGE_FACT_WORD_PASSAGES + JUDGE_TIME_PASSAGES
       + JUDGE_SUBJECT_PASSAGES + JUDGE_SUBJECT_LABEL_PASSAGES + JUDGE_REPLY_PASSAGES + JUDGE_SECTION_PASSAGES);
   });
 });
@@ -129,8 +129,8 @@ describe('the search wires the reply lane in', () => {
 
   it('the judge is shown their replies, before the sections, and can return them', () => {
     expect(index).toMatch(/admin\.rpc\("replies_to_turns", \{/);
-    expect(index).toMatch(/\[\.\.\.timePassages, \.\.\.meaningPassages, \.\.\.wordPassages, \.\.\.statedPassages, \.\.\.answerPassages, \.\.\.sectionCandidates\.slice\(0, JUDGE_SECTION_PASSAGES\)\]/);
-    expect(index).toMatch(/judgedTurnResults\(kept, \[\.\.\.timeTurns, \.\.\.usableTurns, \.\.\.keywordTurns, \.\.\.factTurns, \.\.\.replyTurns\]\)/);
+    expect(index).toMatch(/\[\.\.\.timePassages, \.\.\.meaningPassages, \.\.\.wordPassages, \.\.\.statedPassages, \.\.\.statedWordPassages, \.\.\.answerPassages, \.\.\.sectionCandidates\.slice\(0, JUDGE_SECTION_PASSAGES\)\]/);
+    expect(index).toMatch(/judgedTurnResults\(kept, \[\.\.\.timeTurns, \.\.\.usableTurns, \.\.\.keywordTurns, \.\.\.factTurns, \.\.\.factWordTurns, \.\.\.replyTurns\]\)/);
     expect(index).toMatch(/capture\.shortPrompts/);
   });
 });

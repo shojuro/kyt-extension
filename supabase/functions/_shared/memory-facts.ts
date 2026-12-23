@@ -33,6 +33,13 @@ export const FACT_TIMEOUT_MS = 20000;
 export const FACT_CANDIDATES = 8;
 export const FACT_CANDIDATE_SIMILARITY = 0.5;
 export const FACT_LANE = "fact";
+/**
+ * Rows asked of the search of the facts by the question's words
+ * (keyword_fact_candidates), and the mark of a passage found that way. The
+ * facts are clean rewrites, so a word the user misspelled is still found.
+ */
+export const FACT_WORD_CANDIDATES = 6;
+export const FACT_WORD_LANE = "factword";
 
 export const FACT_SYSTEM_PROMPT = [
     "You read one MESSAGE that a person wrote or dictated to an AI assistant, and write down what the person states in it.",

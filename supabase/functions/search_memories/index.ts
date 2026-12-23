@@ -22,7 +22,7 @@ import { isEchoOfQuery } from "../_shared/injected-context.ts";
 import { isRecallAttempt } from "../_shared/recall-attempts.ts";
 import { REPLY_LANE, replyPassages, replyTurnCandidates, type ReplyRow, type ShortPrompt } from "../_shared/reply-lane.ts";
 import { KEYWORD_LANE, KEYWORD_TURN_CANDIDATES, keywordPassages, keywordTerms } from "../_shared/keyword-lane.ts";
-import { FACT_CANDIDATES, FACT_CANDIDATE_SIMILARITY, FACT_LANE, factPassages, factTurnCandidates, type FactHit } from "../_shared/memory-facts.ts";
+import { FACT_CANDIDATES, FACT_CANDIDATE_SIMILARITY, FACT_LANE, FACT_WORD_CANDIDATES, FACT_WORD_LANE, factPassages, factTurnCandidates, type FactHit } from "../_shared/memory-facts.ts";
 import { saidAtByTurn, turnIdOf, withSaidAt } from "../_shared/said-at.ts";
 import { JUDGE_SUBJECT_LABEL_PASSAGES, JUDGE_SUBJECT_PASSAGES, JUDGE_TIME_PASSAGES, SUBJECT_FACT_POOL, TIME_FACT_POOL, TIME_FACT_SIMILARITY, TIME_LANE, addSubjectTurns, namedSubjects, selectTimedTurns, timeIntent, type PoolFact } from "../_shared/time-intent.ts";
 import { AnthropicClient } from "../_shared/anthropic-client.ts";
@@ -30,6 +30,7 @@ import {
     applyJudgement,
     buildJudgePrompt,
     JUDGE_SECTION_PASSAGES,
+    JUDGE_FACT_WORD_PASSAGES,
     judgedTurnResults,
     JUDGE_MAX_TOKENS,
     JUDGE_MODELS,
@@ -154,6 +155,25 @@ async function withJudge(
             }
         }
 
+        // Fact word lane: the same, found by the question's words in the
+        // facts, which spell out what a hurried message misspells.
+        let factWordTurns: TurnCandidate[] = [];
+        if (judgeTurns && anthropicKey && terms.length > 0) {
+            const { data, error } = await admin.rpc("keyword_fact_candidates", {
+                p_user_id: userId,
+                p_terms: terms,
+                p_limit: FACT_WORD_CANDIDATES,
+                p_project_id: projectId || null,
+            });
+            if (error) {
+                Logger.warn("Fact word search failed (search continues)", { requestId, error: error.message });
+            } else {
+                const cleaned = cleanResults(factTurnCandidates((data ?? []) as FactHit[]) as any[], query) as TurnCandidate[];
+                factWordTurns = cleaned.filter((c) => !isRecallAttempt(c, query));
+                recallAttemptsDropped += cleaned.length - factWordTurns.length;
+            }
+        }
+
         // Reply lane: the replies that followed the user's own short messages
         // the search met (see _shared/reply-lane.ts). The judge sees the reply.
         let replyTurns: TurnCandidate[] = [];
@@ -250,7 +270,7 @@ async function withJudge(
         // imported history is stored long after (see _shared/said-at.ts).
         if (judge && anthropicKey) {
             const ids = [...new Set(
-                [...usableTurns, ...keywordTurns, ...factTurns, ...replyTurns, ...timeTurns, ...sectionCandidates]
+                [...usableTurns, ...keywordTurns, ...factTurns, ...factWordTurns, ...replyTurns, ...timeTurns, ...sectionCandidates]
                     .map((item) => turnIdOf(item as any))
                     .filter((id): id is string => typeof id === "string"),
             )];
@@ -267,6 +287,7 @@ async function withJudge(
                     usableTurns = withSaidAt(usableTurns as any[], saidAt) as TurnCandidate[];
                     keywordTurns = withSaidAt(keywordTurns as any[], saidAt) as TurnCandidate[];
                     factTurns = withSaidAt(factTurns as any[], saidAt) as TurnCandidate[];
+                    factWordTurns = withSaidAt(factWordTurns as any[], saidAt) as TurnCandidate[];
                     replyTurns = withSaidAt(replyTurns as any[], saidAt) as TurnCandidate[];
                     timeTurns = withSaidAt(timeTurns as any[], saidAt) as TurnCandidate[];
                     sectionCandidates = withSaidAt(sectionCandidates as any[], saidAt) as SectionHit[];
@@ -285,11 +306,14 @@ async function withJudge(
         const statedPassages = judge && anthropicKey
             ? factPassages(factTurns, [...timePassages, ...meaningPassages, ...wordPassages].map((p) => p.id))
             : [];
+        const statedWordPassages = judge && anthropicKey
+            ? factPassages(factWordTurns, [...timePassages, ...meaningPassages, ...wordPassages, ...statedPassages].map((p) => p.id), JUDGE_FACT_WORD_PASSAGES).map((p) => ({ ...p, lane: FACT_WORD_LANE } as unknown as SectionHit))
+            : [];
         const answerPassages = judge && anthropicKey
-            ? replyPassages(replyTurns, [...timePassages, ...meaningPassages, ...wordPassages, ...statedPassages].map((p) => p.id))
+            ? replyPassages(replyTurns, [...timePassages, ...meaningPassages, ...wordPassages, ...statedPassages, ...statedWordPassages].map((p) => p.id))
             : [];
         const passages = judge && anthropicKey
-            ? [...timePassages, ...meaningPassages, ...wordPassages, ...statedPassages, ...answerPassages, ...sectionCandidates.slice(0, JUDGE_SECTION_PASSAGES)]
+            ? [...timePassages, ...meaningPassages, ...wordPassages, ...statedPassages, ...statedWordPassages, ...answerPassages, ...sectionCandidates.slice(0, JUDGE_SECTION_PASSAGES)]
             : [];
 
         let sectionHits = sectionCandidates;
@@ -326,13 +350,13 @@ async function withJudge(
                 sectionHits = kept.filter((p) => (p.kind as string) !== TURN_KIND);
                 // Structured decisions (technical questions) are exact facts added
                 // by the turn search, not judged passages: keep them.
-                if (judgeTurns) turns = [...turnResults.filter((r) => r?.platform === "decision_entity"), ...judgedTurnResults(kept, [...timeTurns, ...usableTurns, ...keywordTurns, ...factTurns, ...replyTurns])];
+                if (judgeTurns) turns = [...turnResults.filter((r) => r?.platform === "decision_entity"), ...judgedTurnResults(kept, [...timeTurns, ...usableTurns, ...keywordTurns, ...factTurns, ...factWordTurns, ...replyTurns])];
                 rule = JUDGE_RULE;
                 scoredBy = "judge";
                 Logger.info("Judge", {
                     requestId,
                     ms: rerankMs,
-                    shown: passages.map((p, i) => `${i + 1}:${(p as any).lane === KEYWORD_LANE ? "word" : (p as any).lane === FACT_LANE ? "fact" : (p as any).lane === REPLY_LANE ? "reply" : (p as any).lane === TIME_LANE ? "time" : p.kind}:${Number(p.similarity).toFixed(2)}:${String(p.heading ?? "").slice(0, 40)}`),
+                    shown: passages.map((p, i) => `${i + 1}:${(p as any).lane === KEYWORD_LANE ? "word" : (p as any).lane === FACT_LANE ? "fact" : (p as any).lane === FACT_WORD_LANE ? "factword" : (p as any).lane === REPLY_LANE ? "reply" : (p as any).lane === TIME_LANE ? "time" : p.kind}:${Number(p.similarity).toFixed(2)}:${String(p.heading ?? "").slice(0, 40)}`),
                     shownIds: passages.map((p) => String(p.turn_id ?? p.id).slice(0, 8)),
                     keywordTerms: terms,
                     relevant: judgement.relevant.map((i) => i + 1),
@@ -378,6 +402,8 @@ async function withJudge(
             keywordShown: wordPassages.length,
             factFound: factTurns.length,
             factShown: statedPassages.length,
+            factWordFound: factWordTurns.length,
+            factWordShown: statedWordPassages.length,
             timeIntent: intent ? `${intent.order ?? "period"}${intent.from !== null ? ":" + new Date(intent.from).toISOString().slice(0, 10) : ""}` : null,
             timeShown: timePassages.length,
             timeSubjects,

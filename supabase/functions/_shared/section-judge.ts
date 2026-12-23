@@ -18,6 +18,8 @@ export const JUDGE_SECTION_PASSAGES = 8;
 export const JUDGE_KEYWORD_PASSAGES = 6;
 /** Whole messages found through a fact written out of them (see memory-facts.ts). */
 export const JUDGE_FACT_PASSAGES = 6;
+/** Whole messages found by the question's words in the facts written out of them (see memory-facts.ts). */
+export const JUDGE_FACT_WORD_PASSAGES = 3;
 /** Whole messages a time question points at: the first, the latest, or those of a named period (see time-intent.ts). */
 export const JUDGE_TIME_PASSAGES = 6;
 /** Added to those for a "first" or "latest" question that names a subject: the earliest or newest messages labelled with it. */
@@ -33,7 +35,7 @@ export const JUDGE_SUBJECT_PASSAGES = 3;
 export const JUDGE_SUBJECT_LABEL_PASSAGES = 2;
 /** Replies found through the user's short question they answered (see reply-lane.ts). */
 export const JUDGE_REPLY_PASSAGES = 4;
-export const JUDGE_MAX_PASSAGES = JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_FACT_PASSAGES + JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SUBJECT_LABEL_PASSAGES + JUDGE_REPLY_PASSAGES + JUDGE_SECTION_PASSAGES;
+export const JUDGE_MAX_PASSAGES = JUDGE_TURN_PASSAGES + JUDGE_KEYWORD_PASSAGES + JUDGE_FACT_PASSAGES + JUDGE_FACT_WORD_PASSAGES + JUDGE_TIME_PASSAGES + JUDGE_SUBJECT_PASSAGES + JUDGE_SUBJECT_LABEL_PASSAGES + JUDGE_REPLY_PASSAGES + JUDGE_SECTION_PASSAGES;
 export const JUDGE_PASSAGE_CHARS = 1200;
 export const JUDGE_QUERY_CHARS = 1500;
 export const JUDGE_TIMEOUT_MS = 8000;
